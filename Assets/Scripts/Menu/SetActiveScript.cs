@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using System.Collections;
 
 public class SetActiveScript : MonoBehaviour
@@ -15,7 +15,7 @@ public class SetActiveScript : MonoBehaviour
 
     private IEnumerator ToggleActiveCoroutine(float delay)
     {
-        yield return new WaitForSeconds(delay);
+        yield return new WaitForSecondsRealtime(delay);
         window2.SetActive(!window2.activeSelf);
 
         foreach (GameObject obj in alsoToggle)

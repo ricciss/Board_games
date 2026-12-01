@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using UnityEngine.SceneManagement;
 using UnityEngine;
 using System;
@@ -17,7 +17,7 @@ public class SceneChangerScript : MonoBehaviour
     {
         if (string.Equals(action, "quit", StringComparison.OrdinalIgnoreCase))
         {
-            yield return new WaitForSeconds(0.1f);
+            yield return new WaitForSecondsRealtime(0.1f);
             PlayerPrefs.DeleteAll();
 
 #if UNITY_EDITOR
@@ -61,6 +61,9 @@ public class SceneChangerScript : MonoBehaviour
 
     public void ToMainMenu()
     {
+        // Ja šī aina (Settings/Leaderboard) ir atvērta virs apturētās spēles – vienkārši aizveram to
+        if (PauseMenuScript.CloseOverlayFrom(gameObject.scene)) return;
+        Time.timeScale = 1f;
         StartCoroutine(Delay("menu", -1, "", -1));
     }
 
@@ -85,12 +88,14 @@ public class SceneChangerScript : MonoBehaviour
 
     public void BackToMenu()
     {
+        if (PauseMenuScript.CloseOverlayFrom(gameObject.scene)) return;
+        Time.timeScale = 1f;
         LoadScene("MainMenu");
     }
 
     IEnumerator Load(string sceneName)
     {
-        yield return new WaitForSeconds(delay);
+        yield return new WaitForSecondsRealtime(delay);
         SceneManager.LoadScene(sceneName);
     }
 
@@ -98,7 +103,7 @@ public class SceneChangerScript : MonoBehaviour
 
     IEnumerator Exit()
     {
-        yield return new WaitForSeconds(0.8f);
+        yield return new WaitForSecondsRealtime(0.8f);
 
 #if UNITY_EDITOR
         UnityEditor.EditorApplication.isPlaying = false;

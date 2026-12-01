@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -7,30 +7,34 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // =====================================================================
-//  LEADERBOARD
-//  Rezultāti glabājas failā leaderboard.json (nevis PlayerPrefs),
+//  SASNIEGUMI (LEADERBOARD)
+//  Katra nospēlētā spēle = viena rinda: vārds, punkti, laiks, sliktie laukumi.
+//  Rezultāti glabājas failā achievements.json (nevis PlayerPrefs),
 //  lai tie nepazustu, kad spēle izsauc PlayerPrefs.DeleteAll().
 //
-//  Pagaidām rāda paraugdatus (showExampleData), kamēr spēle nav gatava.
-//  Vēlāk, kad spēle būs gatava, var izsaukt:
-//      LeaderboardScript.RecordGame(vārds, tēlaIndekss, spēlētājuSkaits);  // kad sākas spēle
-//      LeaderboardScript.AddWin(vārds);                                     // kad kāds uzvar
+//  Tabulā: tēls, spēlētāja vārds un iegūtie punkti.
+//  Punkti (CalculateScore) = 1000
+//    - 1 punkts par katru patērēto spēles sekundi
+//    - 50 punkti par katru neveiksmīgā (sliktā) laukuma apmeklējumu
 // =====================================================================
 
 [Serializable]
-public class LeaderboardEntry
+public class GameRecord
 {
     public string name;
-    public int characterIndex;   // pēdējais izvēlētais tēls
-    public int playerCount;      // spēlētāju skaits pēdējā spēlē
-    public int games;            // cik reizes spēlēts
-    public int wins;             // uzvaras (kad Circus ainā tās tiks pieskaitītas)
+    public int characterIndex;
+    public int score;
+    public float seconds;      // patērētais spēles laiks (bez pauzes)
+    public int badTiles;       // cik reizes uzkāpa uz slikta laukuma
+    public bool won;
+    public int players;
+    public string date;
 }
 
 [Serializable]
 public class LeaderboardData
 {
-    public List<LeaderboardEntry> entries = new List<LeaderboardEntry>();
+    public List<GameRecord> games = new List<GameRecord>();
 }
 
 public class LeaderboardScript : MonoBehaviour
@@ -38,8 +42,19 @@ public class LeaderboardScript : MonoBehaviour
     // ------------------------------------------------------------------
     //  DATI (static – var izsaukt no jebkuras ainas)
     // ------------------------------------------------------------------
-    const string FileName = "leaderboard.json";
+    const string FileName = "achievements.json";
     static string FilePath => Path.Combine(Application.persistentDataPath, FileName);
+
+    public const int StartPoints = 1000;
+    public const int TimePenaltyPerSecond = 1;
+    public const int BadTilePenalty = 50;
+
+    // Punkti: ņemts vērā tikai patērētais laiks un neveiksmīgo laukumu skaits
+    public static int CalculateScore(float seconds, int badTiles)
+    {
+        int score = StartPoints - Mathf.RoundToInt(seconds) * TimePenaltyPerSecond - badTiles * BadTilePenalty;
+        return Mathf.Max(0, score);
+    }
 
     public static LeaderboardData Load()
     {
@@ -48,7 +63,7 @@ public class LeaderboardScript : MonoBehaviour
             if (File.Exists(FilePath))
             {
                 LeaderboardData data = JsonUtility.FromJson<LeaderboardData>(File.ReadAllText(FilePath));
-                if (data != null && data.entries != null) return data;
+                if (data != null && data.games != null) return data;
             }
         }
         catch (Exception e)
@@ -70,38 +85,14 @@ public class LeaderboardScript : MonoBehaviour
         }
     }
 
-    static LeaderboardEntry FindOrCreate(LeaderboardData data, string playerName)
+    // Izsauc Circus aina, kad spēle beidzas
+    public static void AddGame(GameRecord record)
     {
-        LeaderboardEntry entry = data.entries.Find(
-            e => string.Equals(e.name, playerName, StringComparison.OrdinalIgnoreCase));
-        if (entry == null)
-        {
-            entry = new LeaderboardEntry { name = playerName };
-            data.entries.Add(entry);
-        }
-        return entry;
-    }
-
-    // Izsauc, kad sākas spēle (vēlāk)
-    public static void RecordGame(string playerName, int characterIndex, int playerCount)
-    {
-        if (string.IsNullOrWhiteSpace(playerName)) return;
-
+        if (record == null || string.IsNullOrWhiteSpace(record.name)) return;
+        record.name = record.name.Trim();
+        if (string.IsNullOrEmpty(record.date)) record.date = DateTime.Now.ToString("dd.MM.yyyy HH:mm");
         LeaderboardData data = Load();
-        LeaderboardEntry entry = FindOrCreate(data, playerName.Trim());
-        entry.characterIndex = characterIndex;
-        entry.playerCount = playerCount;
-        entry.games++;
-        Save(data);
-    }
-
-    // Izsauc Circus ainā, kad spēlētājs uzvar
-    public static void AddWin(string playerName)
-    {
-        if (string.IsNullOrWhiteSpace(playerName)) return;
-
-        LeaderboardData data = Load();
-        FindOrCreate(data, playerName.Trim()).wins++;
+        data.games.Add(record);
         Save(data);
     }
 
@@ -110,19 +101,23 @@ public class LeaderboardScript : MonoBehaviour
         Save(new LeaderboardData());
     }
 
-    // Kārtība: vairāk uzvaru -> vairāk spēļu -> alfabēts
-    public static List<LeaderboardEntry> GetSorted()
+    // Kārtība: vairāk punktu -> ātrāks laiks
+    public static List<GameRecord> GetSorted()
     {
-        List<LeaderboardEntry> list = Load().entries;
+        List<GameRecord> list = Load().games;
         list.Sort((a, b) =>
         {
-            int c = b.wins.CompareTo(a.wins);
+            int c = b.score.CompareTo(a.score);
             if (c != 0) return c;
-            c = b.games.CompareTo(a.games);
-            if (c != 0) return c;
-            return string.Compare(a.name, b.name, StringComparison.OrdinalIgnoreCase);
+            return a.seconds.CompareTo(b.seconds);
         });
         return list;
+    }
+
+    public static string FormatTime(float seconds)
+    {
+        int s = Mathf.Max(0, Mathf.RoundToInt(seconds));
+        return (s / 60) + ":" + (s % 60).ToString("00");
     }
 
     // ------------------------------------------------------------------
@@ -140,11 +135,10 @@ public class LeaderboardScript : MonoBehaviour
     [Header("Tēli (tādā pašā secībā kā ChooseCharacterScript)")]
     public Sprite[] characterSprites;        // ja ievilkti – rāda tēla bildi
     public string[] characterNames;          // ja nav bilžu – rāda nosaukumu
-    public bool showWins = false;            // ieslēdz, kad Circus ainā būs uzvaras
 
-    [Header("Paraugdati (kamēr spēle vēl nav gatava)")]
-    [Tooltip("Ja īstu rezultātu vēl nav, rāda izdomātus rezultātus. Tie netiek saglabāti.")]
-    public bool showExampleData = true;
+    [Header("Paskaidrojums par punktiem zem tabulas (nav obligāts)")]
+    public TMP_Text scoreInfoText;
+
     public int maxRows = 8;
     public float rowHeight = 62f;
     public float rowSpacing = 10f;
@@ -162,11 +156,14 @@ public class LeaderboardScript : MonoBehaviour
 
     // Kolonnu robežas (0 = tabulas kreisā mala, 1 = labā mala)
     static readonly Vector2 ColRank = new Vector2(0.00f, 0.10f);
-    static readonly Vector2 ColChar = new Vector2(0.10f, 0.30f);
-    static readonly Vector2 ColName = new Vector2(0.31f, 0.62f);
-    static readonly Vector2 ColPlayers = new Vector2(0.62f, 0.81f);
-    static readonly Vector2 ColGames = new Vector2(0.81f, 1.00f);
-    // Ja showWins ieslēgts, "Players" vietā rāda "Wins"
+    static readonly Vector2 ColChar = new Vector2(0.10f, 0.24f);
+    static readonly Vector2 ColName = new Vector2(0.26f, 0.58f);
+    static readonly Vector2 ColScore = new Vector2(0.58f, 0.80f);
+    static readonly Vector2 ColTime = new Vector2(0.80f, 1.00f);
+
+    // Ja Inspector logā nav ievilktas bildes/nosaukumi
+    static readonly string[] DefaultCharacterNames =
+        { "Evil Man", "Angel", "Angel 2", "Golem", "Orc", "Warrior", "Warrior 2" };
 
     bool waitingForConfirm;
     Coroutine confirmRoutine;
@@ -175,6 +172,9 @@ public class LeaderboardScript : MonoBehaviour
     {
         if (clearButton != null) clearButton.onClick.AddListener(OnClearPressed);
         if (clearButtonText != null) clearButtonText.text = clearText;
+        if (scoreInfoText != null)
+            scoreInfoText.text = "Points = " + StartPoints + " - " + TimePenaltyPerSecond +
+                                 " per second - " + BadTilePenalty + " per bad tile";
         Rebuild();
     }
 
@@ -190,28 +190,22 @@ public class LeaderboardScript : MonoBehaviour
         for (int i = table.childCount - 1; i >= 0; i--)
             Destroy(table.GetChild(i).gameObject);
 
-        List<LeaderboardEntry> list = GetSorted();
-        if (list.Count == 0 && showExampleData) list = ExampleData();
+        List<GameRecord> list = GetSorted();
 
         // Virsraksta rinda
         RectTransform header = CreateRow("Header", 0, headerSprite, headerSprite != null ? Color.white : new Color(0f, 0f, 0f, 0.25f));
         CreateText(header, "#", ColRank, TextAlignmentOptions.Center, headerTextColor);
-        CreateText(header, "Character", ColChar, TextAlignmentOptions.Center, headerTextColor);
+        CreateText(header, "Hero", ColChar, TextAlignmentOptions.Center, headerTextColor);
         CreateText(header, "Name", ColName, TextAlignmentOptions.MidlineLeft, headerTextColor);
-        CreateText(header, showWins ? "Wins" : "Players", ColPlayers, TextAlignmentOptions.Center, headerTextColor);
-        CreateText(header, "Games", ColGames, TextAlignmentOptions.Center, headerTextColor);
+        CreateText(header, "Points", ColScore, TextAlignmentOptions.Center, headerTextColor);
+        CreateText(header, "Time", ColTime, TextAlignmentOptions.Center, headerTextColor);
 
-        if (list.Count == 0)
-        {
-            RectTransform empty = CreateRow("Empty", 1, null, Color.clear);
-            CreateText(empty, "No games played yet!", new Vector2(0f, 1f), TextAlignmentOptions.Center, textColor);
-            return;
-        }
+        if (list.Count == 0) return;   // vēl neviens nav spēlējis – tabula paliek tukša
 
         int count = Mathf.Min(maxRows, list.Count);
         for (int i = 0; i < count; i++)
         {
-            LeaderboardEntry e = list[i];
+            GameRecord e = list[i];
             RectTransform row = CreateRow("Row " + (i + 1), i + 1, rowSprite,
                                           rowSprite != null ? rowColor : rowColorNoSprite);
 
@@ -227,27 +221,15 @@ public class LeaderboardScript : MonoBehaviour
                 CreateIcon(row, characterSprites[ci], ColChar);
             else if (characterNames != null && ci >= 0 && ci < characterNames.Length && !string.IsNullOrEmpty(characterNames[ci]))
                 CreateText(row, characterNames[ci], ColChar, TextAlignmentOptions.Center, textColor);
+            else if (ci >= 0 && ci < DefaultCharacterNames.Length)
+                CreateText(row, DefaultCharacterNames[ci], ColChar, TextAlignmentOptions.Center, textColor);
             else
-                CreateText(row, "#" + (ci + 1), ColChar, TextAlignmentOptions.Center, textColor);
+                CreateText(row, "-", ColChar, TextAlignmentOptions.Center, textColor);
 
             CreateText(row, e.name, ColName, TextAlignmentOptions.MidlineLeft, textColor);
-            CreateText(row, showWins ? e.wins.ToString() : e.playerCount.ToString(), ColPlayers, TextAlignmentOptions.Center, textColor);
-            CreateText(row, e.games.ToString(), ColGames, TextAlignmentOptions.Center, textColor);
+            CreateText(row, e.score + " P", ColScore, TextAlignmentOptions.Center, textColor);
+            CreateText(row, FormatTime(e.seconds), ColTime, TextAlignmentOptions.Center, textColor);
         }
-    }
-
-    // Izdomāti rezultāti tikai izskatam (netiek saglabāti failā)
-    static List<LeaderboardEntry> ExampleData()
-    {
-        return new List<LeaderboardEntry>
-        {
-            new LeaderboardEntry { name = "Rihards", characterIndex = 0, playerCount = 4, games = 12, wins = 7 },
-            new LeaderboardEntry { name = "Anna",    characterIndex = 1, playerCount = 3, games = 10, wins = 5 },
-            new LeaderboardEntry { name = "Janis",   characterIndex = 2, playerCount = 2, games = 8,  wins = 4 },
-            new LeaderboardEntry { name = "Liga",    characterIndex = 3, playerCount = 4, games = 6,  wins = 2 },
-            new LeaderboardEntry { name = "Peteris", characterIndex = 0, playerCount = 5, games = 4,  wins = 1 },
-            new LeaderboardEntry { name = "Marta",   characterIndex = 1, playerCount = 2, games = 2,  wins = 0 },
-        };
     }
 
     // ---------- Notīrīšana ar apstiprinājumu ----------
@@ -285,9 +267,13 @@ public class LeaderboardScript : MonoBehaviour
         string[] names = { "Rihards", "Anna", "Janis", "Liga", "Peteris", "Marta" };
         for (int p = 0; p < names.Length; p++)
         {
-            int times = UnityEngine.Random.Range(1, 6);
-            for (int i = 0; i < times; i++)
-                RecordGame(names[p], p % 4, UnityEngine.Random.Range(1, 8));
+            float secs = UnityEngine.Random.Range(80f, 400f);
+            int bad = UnityEngine.Random.Range(0, 5);
+            AddGame(new GameRecord
+            {
+                name = names[p], characterIndex = p % 7, seconds = secs, badTiles = bad, players = 2,
+                score = CalculateScore(secs, bad)
+            });
         }
         Debug.Log("Leaderboard: pievienoti testa rezultāti (" + FilePath + ")");
         if (Application.isPlaying) Rebuild();
@@ -353,8 +339,9 @@ public class LeaderboardScript : MonoBehaviour
         RectTransform r = (RectTransform)go.transform;
         r.anchorMin = new Vector2(column.x, 0f);
         r.anchorMax = new Vector2(column.y, 1f);
-        r.offsetMin = new Vector2(4f, -6f);
-        r.offsetMax = new Vector2(-4f, 6f);
+        // Tēlu bildēs ir daudz tukšas vietas, tāpēc ikona nedaudz iziet ārpus rindas
+        r.offsetMin = new Vector2(2f, -16f);
+        r.offsetMax = new Vector2(-2f, 16f);
 
         Image img = go.GetComponent<Image>();
         img.sprite = sprite;

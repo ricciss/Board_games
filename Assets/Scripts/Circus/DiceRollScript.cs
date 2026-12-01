@@ -10,6 +10,10 @@ public class DiceRollScript : MonoBehaviour
     public bool isLanded = false;
     public bool firstThrow = false;
 
+    [Tooltip("BoardGameManager to ieslēdz tikai cilvēka gājienā")]
+    public bool clickEnabled = true;
+    [HideInInspector] public int rollCount;   // cik reizes kauliņš mests (BoardGameManager to vēro)
+
     void Awake()
     {
         Initialize();
@@ -29,6 +33,9 @@ public class DiceRollScript : MonoBehaviour
 
     void Update()
     {
+        if (PauseMenuScript.IsPaused) return; // pauzes laikā kauliņu nemet
+        if (!clickEnabled) return;            // nav tavs gājiens
+
         if(rb != null)
             if(Input.GetMouseButtonDown(0) && isLanded || Input.GetMouseButtonDown(0) && !firstThrow)
             {
@@ -45,8 +52,17 @@ public class DiceRollScript : MonoBehaviour
             }
     }
 
+    // Datora spēlētāji met kauliņu paši
+    public void ComputerRoll()
+    {
+        if (!firstThrow) firstThrow = true;
+        RollDice();
+    }
+
     private void RollDice()
     {
+        rollCount++;
+        isLanded = false;
         rb.isKinematic = false;
         forceX = Random.Range(0, maxRandForce);
         forceY = Random.Range(0, maxRandForce);

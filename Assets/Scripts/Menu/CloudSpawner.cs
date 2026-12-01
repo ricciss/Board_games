@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 using UnityEngine.UI;
 using System.Collections.Generic;
 
@@ -124,8 +124,8 @@ public class CloudSpawner : MonoBehaviour
         foreach (Cloud c in clouds)
         {
             Vector2 pos = c.rect.anchoredPosition;
-            pos.x += c.speed * c.direction * Time.deltaTime;
-            pos.y = c.baseY + Mathf.Sin(Time.time * bobSpeed + c.bobOffset) * bobAmount;
+            pos.x += c.speed * c.direction * Time.unscaledDeltaTime;
+            pos.y = c.baseY + Mathf.Sin(Time.unscaledTime * bobSpeed + c.bobOffset) * bobAmount;
             c.rect.anchoredPosition = pos;
 
             // Kad mākonis pilnībā aizlidojis aiz ekrāna -> sāk no jauna ar citu izskatu

@@ -9,6 +9,7 @@ public class FadeScript : MonoBehaviour
     void Start()
     {
         img = GetComponent<Image>();
+        transform.SetAsLastSibling();   // aptumšošana vienmēr pāri visam pārējam UI
         tempColor = img.color;
         tempColor.a = 1f;
         img.color = tempColor;
@@ -29,6 +30,7 @@ public class FadeScript : MonoBehaviour
 
     public IEnumerator FadeOut(float fadeTime)
     {
+        transform.SetAsLastSibling();   // arī pāri logiem, kas parādījušies vēlāk (piem. uzvaras logs)
         img.raycastTarget = true;
         for (float a = 0f; a <= 1.05f; a += 0.05f)
         {
