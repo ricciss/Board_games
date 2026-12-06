@@ -13,9 +13,12 @@ public class PlayerPiece : MonoBehaviour
     public int badTiles;   // cik reizes uzkāpa uz slikta laukuma (punktiem)
 
     [Header("Kustība")]
-    public float walkStepTime = 0.38f;
-    public float runStepTime = 0.22f;
-    public float hopHeight = 0.25f;
+    [Tooltip("Sekundes vienam laukumam ejot (lēnāk = labāk redzama Walk animācija)")]
+    public float walkStepTime = 0.65f;
+    [Tooltip("Sekundes vienam laukumam skrienot")]
+    public float runStepTime = 0.33f;
+    [Tooltip("Neliela šūpošanās augšā/lejā ejot (0 = nekādas)")]
+    public float stepBob = 0.04f;
     [Tooltip("Tēla augstums uz laukuma (pasaules vienībās)")]
     public float targetHeight = 1.3f;
     [Tooltip("Vai tēla bilde pēc noklusējuma skatās pa labi")]
@@ -53,12 +56,26 @@ public class PlayerPiece : MonoBehaviour
     public void PlayWalk() { SetAnim(false, true, false); }
     public void PlayRun() { SetAnim(false, false, true); }
 
+    // Īpašās animācijas (no tēla bildēm): Hurt – sliktais laukums, Happy – labais laukums, Victory – uzvara
+    public void PlayHurt() { PlaySpecial("Hurt"); }
+    public void PlayHappy() { PlaySpecial("Happy"); }
+    public void PlayVictory() { PlaySpecial("Victory"); }
+
+    void PlaySpecial(string state)
+    {
+        SetAnim(true, false, false);   // pēc Hurt/Happy tēls atgriežas Idle
+        if (animator != null && animator.runtimeAnimatorController != null &&
+            animator.HasState(0, Animator.StringToHash(state)))
+            animator.Play(state, 0, 0f);
+    }
+
     void SetAnim(bool idle, bool walk, bool run)
     {
         if (animator == null || animator.runtimeAnimatorController == null) return;
         animator.SetBool("idle", idle);
         animator.SetBool("walk", walk);
         animator.SetBool("run", run);
+
     }
 
     // ---------- Kustība ----------
@@ -73,7 +90,7 @@ public class PlayerPiece : MonoBehaviour
         sprite.flipX = spriteFacesRight ? !goingRight : goingRight;
     }
 
-    // Viens lēciens uz nākamo laukumu
+    // Viens solis uz nākamo laukumu: vienmērīga iešana (bez lēciena), lai labi redzama Walk/Run animācija
     public IEnumerator HopTo(Vector3 target, bool run)
     {
         FaceTowards(target);
@@ -84,8 +101,8 @@ public class PlayerPiece : MonoBehaviour
         {
             t += Time.deltaTime / duration;
             float k = Mathf.Clamp01(t);
-            Vector3 p = Vector3.Lerp(start, target, Mathf.SmoothStep(0f, 1f, k));
-            p.y += Mathf.Sin(k * Mathf.PI) * hopHeight;
+            Vector3 p = Vector3.Lerp(start, target, k);
+            p.y += Mathf.Abs(Mathf.Sin(k * Mathf.PI * 2f)) * stepBob;   // divi mazi soļi uz laukumu
             transform.position = p;
             yield return null;
         }

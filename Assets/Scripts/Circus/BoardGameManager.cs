@@ -189,6 +189,7 @@ public class BoardGameManager : MonoBehaviour
                         break;
 
                     case TileType.ExtraRoll:
+                        p.PlayHappy();
                         ShowMessage("Lucky! Roll again!", 1.4f);
                         yield return new WaitForSeconds(1.2f);
                         rollAgain = true;
@@ -196,13 +197,15 @@ public class BoardGameManager : MonoBehaviour
 
                     case TileType.Trap:
                         p.badTiles++;
+                        p.PlayHurt();
                         ShowMessage("Oh no! Back " + tile.amount, 1.4f);
-                        yield return new WaitForSeconds(0.8f);
+                        yield return new WaitForSeconds(1.0f);
                         yield return MovePlayer(p, -tile.amount, false);
                         break;
 
                     case TileType.SkipTurn:
                         p.badTiles++;
+                        p.PlayHurt();
                         ShowMessage("Stuck! Skip next turn", 1.4f);
                         p.skipNextTurn = true;
                         yield return new WaitForSeconds(1.2f);
@@ -279,10 +282,19 @@ public class BoardGameManager : MonoBehaviour
 
         if (run) p.PlayRun(); else p.PlayWalk();
 
+        bool bounced = false;
         for (int i = 0; i < Mathf.Abs(steps); i++)
         {
             int next = p.tileIndex + dir;
-            if (next < 0 || next > LastTile) break;
+            // Uzmests vairāk nekā vajag līdz finišam -> atlikušos soļus iet atpakaļ
+            if (next > LastTile)
+            {
+                dir = -1;
+                next = p.tileIndex + dir;
+                if (!bounced) ShowMessage("Too far! Back you go!", 1.2f);
+                bounced = true;
+            }
+            if (next < 0) break;
             p.tileIndex = next;
             yield return p.HopTo(Spot(p, next), run);
         }
@@ -317,26 +329,21 @@ public class BoardGameManager : MonoBehaviour
         if (dice != null) dice.clickEnabled = false;
         if (marker != null) marker.gameObject.SetActive(false);
 
-        // Punkti sasniegumu tabulā (cilvēku spēlētājiem): ņemts vērā laiks un sliktie laukumi
+        // Leaderboard tabulā tiek ierakstīts UZVARĒTĀJS (arī tad, ja tas ir bots).
+        // Punkti: ņemts vērā patērētais laiks un uzvarētāja sliktie laukumi.
         float seconds = Time.time - gameStartTime;
-        string scoreLines = "";
-        foreach (PlayerPiece p in players)
+        int score = LeaderboardScript.CalculateScore(seconds, winner.badTiles);
+        LeaderboardScript.AddGame(new GameRecord
         {
-            if (!p.isHuman) continue;
-            int score = LeaderboardScript.CalculateScore(seconds, p.badTiles);
-            LeaderboardScript.AddGame(new GameRecord
-            {
-                name = p.playerName,
-                characterIndex = p.characterIndex,
-                score = score,
-                seconds = seconds,
-                badTiles = p.badTiles,
-                won = p == winner,
-                players = players.Count
-            });
-            if (scoreLines.Length > 0) scoreLines += "\n";
-            scoreLines += p.playerName + ": " + score + " points";
-        }
+            name = winner.playerName,
+            characterIndex = winner.characterIndex,
+            score = score,
+            seconds = seconds,
+            badTiles = winner.badTiles,
+            won = true,
+            players = players.Count
+        });
+        string scoreLines = score + " points";
 
         ShowMessage(winner.playerName + " wins!", 1.5f);
         StartCoroutine(Celebrate(winner));
@@ -347,11 +354,9 @@ public class BoardGameManager : MonoBehaviour
 
     IEnumerator Celebrate(PlayerPiece p)
     {
-        p.PlayRun();
-        Vector3 basePos = p.transform.position;
-        for (int i = 0; i < 4; i++)
-            yield return p.HopTo(basePos, true);
-        p.PlayIdle();
+        // Uzvarētājs rāda savu uzvaras animāciju (no tēla bildēm)
+        p.PlayVictory();
+        yield break;
     }
 
     // Testam: Play režīmā Inspector logā labais klikšķis uz BoardGameManager -> "Test: uzvaras ekrāns"
@@ -391,7 +396,7 @@ public class BoardGameManager : MonoBehaviour
 
         winnerPiece = winner;
         winnerSprite = winner.GetComponent<SpriteRenderer>();
-        winner.PlayRun();   // avatārs ekrāna vidū skrien uz vietas
+        winner.PlayVictory();   // avatārs ekrāna vidū rāda uzvaras animāciju
 
         if (winText != null) winText.text = winner.playerName + " wins!";
         if (winScoreText != null) winScoreText.text = scoreLines;
