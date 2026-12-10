@@ -29,8 +29,16 @@ public static class RicuRacuBoardBuilder
             return;
         }
 
-        GameObject old = GameObject.Find("RicuRacuBoard");
-        if (old != null) Undo.DestroyObjectImmediate(old);
+        // Vecais laukums prom (arī ar veco nosaukumu "LudoBoard")
+        foreach (string oldName in new[] { "RicuRacuBoard", "LudoBoard" })
+        {
+            GameObject old = GameObject.Find(oldName);
+            while (old != null)
+            {
+                Undo.DestroyObjectImmediate(old);
+                old = GameObject.Find(oldName);
+            }
+        }
 
         MakeMaterials();
 
@@ -205,12 +213,12 @@ public static class RicuRacuBoardBuilder
 
         // Brīvie stūri starp krusta rokām. Apakšējos stūros liekam tuvāk malai,
         // lai bildes neaizsedz ceļu aiz tām.
-        Vector2[] houseSpots = { new Vector2(2.7f, 8.0f), new Vector2(7.3f, 8.0f), new Vector2(7.3f, 1.5f), new Vector2(2.7f, 1.5f) };
+        Vector2[] houseSpots = { new Vector2(2.7f, 7.1f), new Vector2(7.3f, 7.1f), new Vector2(7.3f, 1.5f), new Vector2(2.7f, 1.5f) };
         Vector2[] treeSpots = { new Vector2(0.7f, 7.3f), new Vector2(9.3f, 7.3f), new Vector2(8.7f, 2.1f), new Vector2(0.6f, 2.3f) };
         for (int p = 0; p < 4; p++)
         {
             if (house != null)
-                Decoration("House P" + p, parent, house, Grid(houseSpots[p].x, houseSpots[p].y), 2.4f);
+                Decoration("House P" + p, parent, house, Grid(houseSpots[p].x, houseSpots[p].y), 2.1f);
             Sprite t = AssetDatabase.LoadAssetAtPath<Sprite>(Sugar + trees[p] + ".png");
             if (t != null)
                 Decoration("Tree P" + p, parent, t, Grid(treeSpots[p].x, treeSpots[p].y), 2.0f);

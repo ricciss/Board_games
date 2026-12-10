@@ -44,6 +44,17 @@ public class PlayerPiece : MonoBehaviour
         }
     }
 
+    // Maina tēla augstumu (piem., mazākas figūras Don't Get Angry spēlē)
+    public void SetHeight(float height)
+    {
+        if (sprite == null || height <= 0f) return;
+        float h = sprite.bounds.size.y;
+        if (h <= 0.01f) return;
+        transform.localScale *= height / h;
+        targetHeight = height;
+        FeetOffset = Mathf.Max(0f, transform.position.y - sprite.bounds.min.y);
+    }
+
     void LateUpdate()
     {
         // Bilde vienmēr pagriezta pret kameru
