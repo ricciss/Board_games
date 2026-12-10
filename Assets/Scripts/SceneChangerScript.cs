@@ -31,9 +31,9 @@ public class SceneChangerScript : MonoBehaviour
         {
             if (fadeScript != null) yield return fadeScript.FadeOut(0.1f);
             saveLoadScript.SavePlayerData(charIndex, playerName, playerCount);
-            // Spēles izvēle tēla izvēles logā: 0 = Cirks (aina nr. 2), 1 = Riču raču (aina "Ludo")
-            if (PlayerPrefs.GetInt("SelectedGame", 0) == ChooseCharacterScript.GameLudo)
-                SceneManager.LoadScene("Ludo", LoadSceneMode.Single);
+            // Spēles izvēle tēla izvēles logā: 0 = Cirks (aina nr. 2), 1 = Riču raču (aina "RicuRacu")
+            if (PlayerPrefs.GetInt("SelectedGame", 0) == ChooseCharacterScript.GameRicuRacu)
+                SceneManager.LoadScene("RicuRacu", LoadSceneMode.Single);
             else
                 SceneManager.LoadScene(2, LoadSceneMode.Single);
         }

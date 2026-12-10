@@ -3,14 +3,14 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
-// Tools -> Ludo -> 3. Uzbūvēt laukumu
+// Tools -> Riču raču -> 3. Uzbūvēt laukumu
 // "Saldumu karaliste": Riču raču krusts uz šokolādes kūkas, mājas ar piparkūku mājiņām,
 // kūka centrā, saldumu dekorācijas un kauliņa šķīvis blakus laukumam. Atsaukt: Ctrl+Z.
-public static class LudoBoardBuilder
+public static class RicuRacuBoardBuilder
 {
     const float Cell = 1.3f;        // attālums starp apļiem
     const float Top = 1f;           // laukumu virsmas augstums
-    const string MatFolder = "Assets/Materials/Ludo";
+    const string MatFolder = "Assets/Materials/RicuRacu";
     const string Sugar = "Assets/Sprites/SugerWorld/Environment/";
 
     // Kauliņa šķīvis pa labi no laukuma
@@ -20,23 +20,23 @@ public static class LudoBoardBuilder
     static Material choc, cream, biscuit, cherry, gold;
     static Material[] colorMat, lightMat;
 
-    [MenuItem("Tools/Ludo/3. Uzbūvēt laukumu")]
+    [MenuItem("Tools/Riču raču/3. Uzbūvēt laukumu")]
     public static void Build()
     {
-        if (EditorSceneManager.GetActiveScene().name != "Ludo")
+        if (EditorSceneManager.GetActiveScene().name != "RicuRacu")
         {
-            EditorUtility.DisplayDialog("Ludo", "Vispirms atver Ludo ainu.", "OK");
+            EditorUtility.DisplayDialog("Riču raču", "Vispirms atver RicuRacu ainu.", "OK");
             return;
         }
 
-        GameObject old = GameObject.Find("LudoBoard");
+        GameObject old = GameObject.Find("RicuRacuBoard");
         if (old != null) Undo.DestroyObjectImmediate(old);
 
         MakeMaterials();
 
-        GameObject root = new GameObject("LudoBoard");
-        Undo.RegisterCreatedObjectUndo(root, "Ludo laukums");
-        LudoBoard board = root.AddComponent<LudoBoard>();
+        GameObject root = new GameObject("RicuRacuBoard");
+        Undo.RegisterCreatedObjectUndo(root, "Riču raču laukums");
+        RicuRacuBoard board = root.AddComponent<RicuRacuBoard>();
 
         BuildCake(root.transform);
         BuildTrack(root.transform, board);
@@ -51,7 +51,7 @@ public static class LudoBoardBuilder
 
         EditorUtility.SetDirty(board);
         EditorSceneManager.MarkSceneDirty(root.scene);
-        Debug.Log("Ludo laukums uzbūvēts. Saglabā ar Ctrl+S.");
+        Debug.Log("Riču raču laukums uzbūvēts. Saglabā ar Ctrl+S.");
     }
 
     // ---------------- Režģis ----------------
@@ -123,7 +123,7 @@ public static class LudoBoardBuilder
             }
     }
 
-    static void BuildTrack(Transform root, LudoBoard board)
+    static void BuildTrack(Transform root, RicuRacuBoard board)
     {
         Transform parent = Empty("Track", root);
         List<Vector2Int> cells = TrackCells();
@@ -142,26 +142,26 @@ public static class LudoBoardBuilder
         for (int i = 0; i < cells.Count; i++)
         {
             int startOf = -1;
-            for (int p = 0; p < 4; p++) if (LudoBoard.StartIndex(p) == i) startOf = p;
+            for (int p = 0; p < 4; p++) if (RicuRacuBoard.StartIndex(p) == i) startOf = p;
             Transform cell = Dot(parent, "Track " + i.ToString("00"), Grid(cells[i].x, cells[i].y),
                                  startOf >= 0 ? colorMat[startOf] : biscuit, startOf >= 0 ? cream : choc);
             board.track[i] = cell;
         }
     }
 
-    static void BuildHomeColumns(Transform root, LudoBoard board)
+    static void BuildHomeColumns(Transform root, RicuRacuBoard board)
     {
         Transform parent = Empty("HomeColumns", root);
         for (int p = 0; p < 4; p++)
-            for (int i = 0; i < LudoBoard.HomeLength; i++)
+            for (int i = 0; i < RicuRacuBoard.HomeLength; i++)
             {
                 Vector2Int c = HomeCell(p, i);
-                board.homeColumns[p * LudoBoard.HomeLength + i] =
+                board.homeColumns[p * RicuRacuBoard.HomeLength + i] =
                     Dot(parent, "Home P" + p + " " + i, Grid(c.x, c.y), lightMat[p], colorMat[p]);
             }
     }
 
-    static void BuildYards(Transform root, LudoBoard board)
+    static void BuildYards(Transform root, RicuRacuBoard board)
     {
         Transform parent = Empty("Yards", root);
         for (int p = 0; p < 4; p++)
@@ -183,7 +183,7 @@ public static class LudoBoardBuilder
         }
     }
 
-    static void BuildCenter(Transform root, LudoBoard board)
+    static void BuildCenter(Transform root, RicuRacuBoard board)
     {
         Transform parent = Empty("Center", root);
         Vector3 c = Grid(5, 5);
@@ -290,12 +290,12 @@ public static class LudoBoardBuilder
         float plateTop = 0.7f;
         if (boardGo != null)
         {
-            Undo.RecordObject(boardGo.transform, "Ludo laukums");
+            Undo.RecordObject(boardGo.transform, "Riču raču laukums");
             boardGo.transform.position = new Vector3(c.x, 0.2f, c.z);
             boardGo.transform.localScale = new Vector3(DicePlateRadius * 2f, 1f, DicePlateRadius * 2f);
             plateTop = boardGo.transform.position.y + 0.5f;
             MeshRenderer br = boardGo.GetComponent<MeshRenderer>();
-            if (br != null) { Undo.RecordObject(br, "Ludo laukums"); br.enabled = false; }
+            if (br != null) { Undo.RecordObject(br, "Riču raču laukums"); br.enabled = false; }
         }
 
         // Redzamais šķīvis: zelta mala + rozā glazūra
@@ -330,7 +330,7 @@ public static class LudoBoardBuilder
         DiceRollScript dice = Object.FindFirstObjectByType<DiceRollScript>();
         if (dice != null)
         {
-            Undo.RecordObject(dice.transform, "Ludo laukums");
+            Undo.RecordObject(dice.transform, "Riču raču laukums");
             dice.transform.position = new Vector3(c.x, plateTop + 1.3f, c.z);
         }
     }
@@ -369,10 +369,10 @@ public static class LudoBoardBuilder
     {
         Camera cam = Camera.main;
         if (cam == null) return;
-        Undo.RecordObject(cam.transform, "Ludo laukums");
+        Undo.RecordObject(cam.transform, "Riču raču laukums");
         cam.transform.position = new Vector3(2.8f, 16.5f, -8.6f);
         cam.transform.rotation = Quaternion.Euler(62f, 0f, 0f);
-        Undo.RecordObject(cam, "Ludo laukums");
+        Undo.RecordObject(cam, "Riču raču laukums");
         cam.fieldOfView = 55f;
     }
 
@@ -429,7 +429,7 @@ public static class LudoBoardBuilder
     static void MakeMaterials()
     {
         if (!AssetDatabase.IsValidFolder("Assets/Materials")) AssetDatabase.CreateFolder("Assets", "Materials");
-        if (!AssetDatabase.IsValidFolder(MatFolder)) AssetDatabase.CreateFolder("Assets/Materials", "Ludo");
+        if (!AssetDatabase.IsValidFolder(MatFolder)) AssetDatabase.CreateFolder("Assets/Materials", "RicuRacu");
 
         choc = Mat("Chocolate", new Color(0.36f, 0.2f, 0.12f), 0.55f);
         cream = Mat("Cream", new Color(1f, 0.96f, 0.88f), 0.4f);
@@ -437,7 +437,7 @@ public static class LudoBoardBuilder
         cherry = Mat("Cherry", new Color(0.85f, 0.05f, 0.12f), 0.85f);
         gold = Mat("Gold", new Color(0.98f, 0.76f, 0.2f), 0.6f);
 
-        LudoBoard tmp = new GameObject("tmp").AddComponent<LudoBoard>();
+        RicuRacuBoard tmp = new GameObject("tmp").AddComponent<RicuRacuBoard>();
         Color[] cols = tmp.playerColors;
         Object.DestroyImmediate(tmp.gameObject);
         string[] names = { "Strawberry", "Mint", "Lemon", "Blueberry" };

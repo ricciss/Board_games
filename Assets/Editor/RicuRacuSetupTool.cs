@@ -5,23 +5,23 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
-// Riču raču (Ludo) uzstādīšanas rīki
-public static class LudoSetupTool
+// Riču raču uzstādīšanas rīki
+public static class RicuRacuSetupTool
 {
     const string CircusScene = "Assets/Scenes/Circus.unity";
-    const string LudoScene = "Assets/Scenes/Ludo.unity";
+    const string RicuRacuScene = "Assets/Scenes/RicuRacu.unity";
     const string Sky = "Assets/Customizable Skybox/Stylized Sky/Materials/Sunset2.mat";
 
     // ------------------------------------------------------------------
-    //  1) MainMenu: spēles izvēles saraksts (Circus / Ludo) tēla izvēles logā
+    //  1) MainMenu: spēles izvēles saraksts (Circus / Riču raču) tēla izvēles logā
     // ------------------------------------------------------------------
-    [MenuItem("Tools/Ludo/1. Pievienot spēles izvēli (MainMenu)")]
+    [MenuItem("Tools/Riču raču/1. Pievienot spēles izvēli (MainMenu)")]
     public static void AddGameSelection()
     {
         ChooseCharacterScript ccs = Object.FindFirstObjectByType<ChooseCharacterScript>(FindObjectsInactive.Include);
         if (ccs == null || ccs.playerCountDropdown == null)
         {
-            EditorUtility.DisplayDialog("Ludo", "Atver MainMenu ainu (vajag ChooseCharacterScript ar Player Dropdown).", "OK");
+            EditorUtility.DisplayDialog("Riču raču", "Atver MainMenu ainu (vajag ChooseCharacterScript ar Player Dropdown).", "OK");
             return;
         }
 
@@ -44,7 +44,7 @@ public static class LudoSetupTool
         TMP_Dropdown dd = go.GetComponent<TMP_Dropdown>();
         Undo.RecordObject(dd, "Spēles izvēle");
         dd.ClearOptions();
-        dd.AddOptions(new List<string> { "Circus", "Ludo" });
+        dd.AddOptions(new List<string> { "Circus", "Don't Get Angry" });
         dd.value = 0;
 
         Undo.RecordObject(ccs, "Spēles izvēle");
@@ -55,22 +55,22 @@ public static class LudoSetupTool
     }
 
     // ------------------------------------------------------------------
-    //  2) Jauna aina Ludo (no Circus: paliek pauze, skaņas, kursori, kauliņš)
+    //  2) Jauna aina RicuRacu (no Circus: paliek pauze, skaņas, kursori, kauliņš)
     // ------------------------------------------------------------------
-    [MenuItem("Tools/Ludo/2. Izveidot Ludo ainu")]
-    public static void CreateLudoScene()
+    [MenuItem("Tools/Riču raču/2. Izveidot Riču raču ainu")]
+    public static void CreateRicuRacuScene()
     {
         if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
-        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(LudoScene) == null)
+        if (AssetDatabase.LoadAssetAtPath<SceneAsset>(RicuRacuScene) == null)
         {
-            if (!AssetDatabase.CopyAsset(CircusScene, LudoScene))
+            if (!AssetDatabase.CopyAsset(CircusScene, RicuRacuScene))
             {
                 Debug.LogError("Neizdevās nokopēt Circus ainu.");
                 return;
             }
         }
-        var scene = EditorSceneManager.OpenScene(LudoScene, OpenSceneMode.Single);
+        var scene = EditorSceneManager.OpenScene(RicuRacuScene, OpenSceneMode.Single);
 
         // Cirka laukums prom
         foreach (string n in new[] { "BoardPath", "CircusArena", "Ground", "SpawnPoint" })
@@ -79,7 +79,7 @@ public static class LudoSetupTool
             if (g != null) Object.DestroyImmediate(g);
         }
 
-        // Cirka spēles skripti prom (Ludo būs savs)
+        // Cirka spēles skripti prom (Riču raču būs savs)
         GameObject holder = GameObject.Find("ScriptHolder");
         if (holder != null)
         {
@@ -111,12 +111,12 @@ public static class LudoSetupTool
 
         // Build Profiles sarakstā (beigās, lai nemainītos citu ainu numuri)
         List<EditorBuildSettingsScene> list = EditorBuildSettings.scenes.ToList();
-        if (!list.Any(s => s.path == LudoScene))
+        if (!list.Any(s => s.path == RicuRacuScene))
         {
-            list.Add(new EditorBuildSettingsScene(LudoScene, true));
+            list.Add(new EditorBuildSettingsScene(RicuRacuScene, true));
             EditorBuildSettings.scenes = list.ToArray();
         }
 
-        Debug.Log("Ludo aina izveidota: " + LudoScene + " (pievienota Build Profiles sarakstam).");
+        Debug.Log("Riču raču aina izveidota: " + RicuRacuScene + " (pievienota Build Profiles sarakstam).");
     }
 }

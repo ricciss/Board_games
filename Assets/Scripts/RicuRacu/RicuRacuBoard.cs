@@ -1,12 +1,12 @@
 using UnityEngine;
 
 // Riču raču laukuma dati: aplis (40 laukumi), 4 finiša laukumi katrai krāsai, mājas un centrs.
-// Laukumu uzbūvē Tools -> Ludo -> 3. Uzbūvēt laukumu, kas aizpilda šos masīvus.
+// Laukumu uzbūvē Tools -> Riču raču -> 3. Uzbūvēt laukumu, kas aizpilda šos masīvus.
 //
 // Katra spēlētāja ceļš (solis 0..43):
 //   0..39  – aplis, sākot no spēlētāja starta laukuma (40 laukumi)
 //   40..43 – spēlētāja krāsas finiša laukumi (43 – pats dziļākais)
-public class LudoBoard : MonoBehaviour
+public class RicuRacuBoard : MonoBehaviour
 {
     public const int TrackLength = 40;
     public const int HomeLength = 4;

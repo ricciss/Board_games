@@ -14,16 +14,16 @@ public class ChooseCharacterScript : MonoBehaviour
     public TMP_Dropdown playerCountDropdown;
     const int MinPlayers = 1;
     const int MaxPlayersCircus = 7;
-    const int MaxPlayersLudo = 4;     // Riču raču spēlē līdz 4 spēlētājiem
+    const int MaxPlayersRicuRacu = 4;     // Riču raču spēlē līdz 4 spēlētājiem
     public int playerCount = 1;
 
-    // Spēles izvēle: 0 = Cirks, 1 = Riču raču (Ludo)
+    // Spēles izvēle: 0 = Cirks, 1 = Riču raču
     public TMP_Dropdown gameDropdown;
     public const int GameCircus = 0;
-    public const int GameLudo = 1;
+    public const int GameRicuRacu = 1;
     int selectedGame = GameCircus;
 
-    int MaxPlayers => selectedGame == GameLudo ? MaxPlayersLudo : MaxPlayersCircus;
+    int MaxPlayers => selectedGame == GameRicuRacu ? MaxPlayersRicuRacu : MaxPlayersCircus;
 
     public SceneChangerScript sceneChangerScript;
 
@@ -36,7 +36,7 @@ public class ChooseCharacterScript : MonoBehaviour
         }
         characters[characterIndex].SetActive(true);
 
-        selectedGame = Mathf.Clamp(PlayerPrefs.GetInt("SelectedGame", GameCircus), GameCircus, GameLudo);
+        selectedGame = Mathf.Clamp(PlayerPrefs.GetInt("SelectedGame", GameCircus), GameCircus, GameRicuRacu);
         SetupGameDropdown();
         SetupPlayerCountDropdown();
         if (playerCountDropdown != null)
@@ -47,15 +47,27 @@ public class ChooseCharacterScript : MonoBehaviour
     {
         if (gameDropdown == null) return;
         gameDropdown.ClearOptions();
-        gameDropdown.AddOptions(new List<string> { "Circus", "Ludo" });
+        gameDropdown.AddOptions(new List<string> { "Circus", "Don't Get Angry" });
+        // Garais nosaukums vienā rindā – fonts pats samazinās, ja neietilpst
+        FitOneLine(gameDropdown.captionText);
+        FitOneLine(gameDropdown.itemText);
         gameDropdown.SetValueWithoutNotify(selectedGame);
         gameDropdown.RefreshShownValue();
         gameDropdown.onValueChanged.AddListener(OnGameChanged);
     }
 
+    static void FitOneLine(TMP_Text text)
+    {
+        if (text == null) return;
+        text.textWrappingMode = TextWrappingModes.NoWrap;
+        text.fontSizeMax = text.fontSize;
+        text.fontSizeMin = Mathf.Max(6f, text.fontSize * 0.5f);
+        text.enableAutoSizing = true;
+    }
+
     public void OnGameChanged(int index)
     {
-        selectedGame = Mathf.Clamp(index, GameCircus, GameLudo);
+        selectedGame = Mathf.Clamp(index, GameCircus, GameRicuRacu);
         // Spēlētāju skaita saraksts mainās: Cirks 1–7, Riču raču 1–4
         SetupPlayerCountDropdown();
     }
