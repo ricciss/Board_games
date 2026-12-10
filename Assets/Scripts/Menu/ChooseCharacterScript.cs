@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 
@@ -13,8 +13,17 @@ public class ChooseCharacterScript : MonoBehaviour
     // Spēlētāju skaita dropdown (TMP_Dropdown)
     public TMP_Dropdown playerCountDropdown;
     const int MinPlayers = 1;
-    const int MaxPlayers = 7;
+    const int MaxPlayersCircus = 7;
+    const int MaxPlayersLudo = 4;     // Riču raču spēlē līdz 4 spēlētājiem
     public int playerCount = 1;
+
+    // Spēles izvēle: 0 = Cirks, 1 = Riču raču (Ludo)
+    public TMP_Dropdown gameDropdown;
+    public const int GameCircus = 0;
+    public const int GameLudo = 1;
+    int selectedGame = GameCircus;
+
+    int MaxPlayers => selectedGame == GameLudo ? MaxPlayersLudo : MaxPlayersCircus;
 
     public SceneChangerScript sceneChangerScript;
 
@@ -27,6 +36,27 @@ public class ChooseCharacterScript : MonoBehaviour
         }
         characters[characterIndex].SetActive(true);
 
+        selectedGame = Mathf.Clamp(PlayerPrefs.GetInt("SelectedGame", GameCircus), GameCircus, GameLudo);
+        SetupGameDropdown();
+        SetupPlayerCountDropdown();
+        if (playerCountDropdown != null)
+            playerCountDropdown.onValueChanged.AddListener(OnPlayerCountChanged);
+    }
+
+    void SetupGameDropdown()
+    {
+        if (gameDropdown == null) return;
+        gameDropdown.ClearOptions();
+        gameDropdown.AddOptions(new List<string> { "Circus", "Ludo" });
+        gameDropdown.SetValueWithoutNotify(selectedGame);
+        gameDropdown.RefreshShownValue();
+        gameDropdown.onValueChanged.AddListener(OnGameChanged);
+    }
+
+    public void OnGameChanged(int index)
+    {
+        selectedGame = Mathf.Clamp(index, GameCircus, GameLudo);
+        // Spēlētāju skaita saraksts mainās: Cirks 1–7, Riču raču 1–4
         SetupPlayerCountDropdown();
     }
 
@@ -34,7 +64,7 @@ public class ChooseCharacterScript : MonoBehaviour
     {
         if (playerCountDropdown == null) return;
 
-        // Aizpilda dropdown ar opcijām 1..7
+        // Aizpilda dropdown ar opcijām 1..MaxPlayers
         playerCountDropdown.ClearOptions();
         List<string> options = new List<string>();
         for (int i = MinPlayers; i <= MaxPlayers; i++)
@@ -44,11 +74,10 @@ public class ChooseCharacterScript : MonoBehaviour
         playerCountDropdown.AddOptions(options);
 
         // Ielādē iepriekš saglabāto vērtību (ja ir)
-        playerCount = Mathf.Clamp(PlayerPrefs.GetInt("PlayerCount", MinPlayers), MinPlayers, MaxPlayers);
+        int saved = playerCount > MinPlayers ? playerCount : PlayerPrefs.GetInt("PlayerCount", MinPlayers);
+        playerCount = Mathf.Clamp(saved, MinPlayers, MaxPlayers);
         playerCountDropdown.SetValueWithoutNotify(playerCount - MinPlayers);
         playerCountDropdown.RefreshShownValue();
-
-        playerCountDropdown.onValueChanged.AddListener(OnPlayerCountChanged);
     }
 
     public void OnPlayerCountChanged(int index)
@@ -90,6 +119,7 @@ public class ChooseCharacterScript : MonoBehaviour
             PlayerPrefs.SetInt("SelectedCharacter", characterIndex);
             PlayerPrefs.SetString("PlayerName", characterName);
             PlayerPrefs.SetInt("PlayerCount", playerCount);
+            PlayerPrefs.SetInt("SelectedGame", selectedGame);
             PlayerPrefs.Save();
             StartCoroutine(sceneChangerScript.Delay("play", characterIndex, characterName, playerCount));
         }
