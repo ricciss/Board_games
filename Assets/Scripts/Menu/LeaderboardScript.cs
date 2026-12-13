@@ -8,6 +8,7 @@ using UnityEngine.UI;
 
 // =====================================================================
 //  SASNIEGUMI (LEADERBOARD)
+//  Divas cilnes: Circus un Don't Get Angry – katrai spēlei savs saraksts un sava notīrīšana.
 //  Katra nospēlētā spēle = viena rinda: vārds, punkti, laiks, sliktie laukumi.
 //  Rezultāti glabājas failā achievements.json (nevis PlayerPrefs),
 //  lai tie nepazustu, kad spēle izsauc PlayerPrefs.DeleteAll().
@@ -105,10 +106,25 @@ public class LeaderboardScript : MonoBehaviour
         Save(new LeaderboardData());
     }
 
-    // Kārtība: vairāk punktu -> ātrāks laiks
-    public static List<GameRecord> GetSorted()
+    // Vai ieraksts pieder šai spēlei (vecie ieraksti bez spēles nosaukuma = Circus)
+    public static bool IsGame(GameRecord r, string game)
     {
-        List<GameRecord> list = Load().games;
+        string g = string.IsNullOrEmpty(r.game) ? GameRecord.GameCircus : r.game;
+        return g == game;
+    }
+
+    // Notīra tikai vienas spēles rezultātus
+    public static void ClearGame(string game)
+    {
+        LeaderboardData data = Load();
+        data.games.RemoveAll(r => IsGame(r, game));
+        Save(data);
+    }
+
+    // Kārtība: vairāk punktu -> ātrāks laiks
+    public static List<GameRecord> GetSorted(string game)
+    {
+        List<GameRecord> list = Load().games.FindAll(r => IsGame(r, game));
         list.Sort((a, b) =>
         {
             int c = b.score.CompareTo(a.score);
@@ -172,14 +188,98 @@ public class LeaderboardScript : MonoBehaviour
     bool waitingForConfirm;
     Coroutine confirmRoutine;
 
+    // Kura cilne atvērta (pēc noklusējuma – pēdējā izvēlētā spēle)
+    string currentGame;
+    Button circusTab, dgaTab;
+    float tabsOffset;   // cik tabula pabīdīta uz leju zem cilnēm
+
     void Start()
     {
+        currentGame = PlayerPrefs.GetInt("SelectedGame", 0) == ChooseCharacterScript.GameRicuRacu
+            ? GameRecord.GameDontGetAngry : GameRecord.GameCircus;
+
+        // Cilnes izveido pirms notīrīšanas pogas klausītāja (kopijas no tās pašas pogas)
+        CreateTabs();
         if (clearButton != null) clearButton.onClick.AddListener(OnClearPressed);
         if (clearButtonText != null) clearButtonText.text = clearText;
+        ShowGame(currentGame);
+    }
+
+    // ---------- Cilnes ----------
+    public void ShowGame(string game)
+    {
+        currentGame = game;
         if (scoreInfoText != null)
-            scoreInfoText.text = "Points = " + StartPoints + " - " + TimePenaltyPerSecond +
-                                 " per second - " + BadTilePenalty + " per bad tile";
+        {
+            string info = "Points = " + StartPoints + " - " + TimePenaltyPerSecond +
+                          " per second - " + BadTilePenalty + " per bad tile";
+            if (game == GameRecord.GameDontGetAngry) info += " + 25 per catch";
+            scoreInfoText.text = info;
+        }
+        StyleTab(circusTab, game == GameRecord.GameCircus);
+        StyleTab(dgaTab, game == GameRecord.GameDontGetAngry);
         Rebuild();
+    }
+
+    void CreateTabs()
+    {
+        if (clearButton == null || table == null) return;
+        RectTransform parent = (RectTransform)table.parent;
+        RectTransform src = (RectTransform)clearButton.transform;
+
+        // Tabulas augšmala vecāka koordinātās
+        Vector2 topCenter = (Vector2)table.localPosition +
+            new Vector2((0.5f - table.pivot.x) * table.rect.width, (1f - table.pivot.y) * table.rect.height);
+        float w = table.rect.width / 2f - 8f;
+        float h = 64f;
+
+        // Cilnes tabulas augšā (panelī zem lentes), tabula pabīdās uz leju
+        Vector2 y = new Vector2(0f, -h);
+        circusTab = CreateTab("TabCircus", "CIRCUS", parent, src, topCenter + y + new Vector2(-w / 2f - 4f, 0f), w, h);
+        dgaTab = CreateTab("TabDontGetAngry", "DON'T GET ANGRY", parent, src, topCenter + y + new Vector2(w / 2f + 4f, 0f), w, h);
+        tabsOffset = h + 14f;
+        if (circusTab != null) circusTab.onClick.AddListener(() => ShowGame(GameRecord.GameCircus));
+        if (dgaTab != null) dgaTab.onClick.AddListener(() => ShowGame(GameRecord.GameDontGetAngry));
+    }
+
+    Button CreateTab(string name, string label, RectTransform parent, RectTransform src, Vector2 pos, float w, float h)
+    {
+        // Kopija no CLEAR pogas – saglabājas izskats, skaņas un kursors (EventTrigger)
+        GameObject go = Instantiate(src.gameObject, parent);
+        go.name = name;
+        RectTransform r = (RectTransform)go.transform;
+        r.anchorMin = r.anchorMax = new Vector2(0.5f, 0.5f);
+        r.pivot = new Vector2(0.5f, 0f);
+        r.sizeDelta = new Vector2(w, h);
+        r.localPosition = pos;
+
+        Button b = go.GetComponent<Button>();
+        b.onClick = new Button.ButtonClickedEvent();   // bez CLEAR darbības
+        Text legacy = go.GetComponentInChildren<Text>();
+        if (legacy != null)
+        {
+            legacy.text = label;
+            legacy.resizeTextForBestFit = false;
+            legacy.horizontalOverflow = HorizontalWrapMode.Overflow;   // vienā rindā
+            legacy.verticalOverflow = VerticalWrapMode.Overflow;
+            legacy.fontSize = Mathf.RoundToInt(h * 0.5f);
+            legacy.alignment = TextAnchor.MiddleCenter;
+            RectTransform lr = legacy.rectTransform;
+            lr.anchorMin = Vector2.zero; lr.anchorMax = Vector2.one;
+            lr.offsetMin = lr.offsetMax = Vector2.zero;
+        }
+        TMP_Text tmp = go.GetComponentInChildren<TMP_Text>();
+        if (tmp != null) tmp.text = label;
+        return b;
+    }
+
+    // Atvērtā cilne – pilnā krāsā, otra – pelēcīgāka
+    static void StyleTab(Button tab, bool selected)
+    {
+        if (tab == null) return;
+        Image img = tab.GetComponent<Image>();
+        if (img != null) img.color = selected ? Color.white : new Color(0.78f, 0.78f, 0.78f, 1f);
+        tab.transform.localScale = selected ? Vector3.one * 1.05f : Vector3.one;
     }
 
     // Uzzīmē tabulu no jauna
@@ -194,7 +294,7 @@ public class LeaderboardScript : MonoBehaviour
         for (int i = table.childCount - 1; i >= 0; i--)
             Destroy(table.GetChild(i).gameObject);
 
-        List<GameRecord> list = GetSorted();
+        List<GameRecord> list = GetSorted(currentGame);
 
         // Virsraksta rinda
         RectTransform header = CreateRow("Header", 0, headerSprite, headerSprite != null ? Color.white : new Color(0f, 0f, 0f, 0.25f));
@@ -206,7 +306,8 @@ public class LeaderboardScript : MonoBehaviour
 
         if (list.Count == 0) return;   // vēl neviens nav spēlējis – tabula paliek tukša
 
-        int count = Mathf.Min(maxRows, list.Count);
+        int fit = Mathf.FloorToInt((table.rect.height - tabsOffset) / (rowHeight + rowSpacing)) - 1;
+        int count = Mathf.Min(Mathf.Min(maxRows, Mathf.Max(1, fit)), list.Count);
         for (int i = 0; i < count; i++)
         {
             GameRecord e = list[i];
@@ -252,7 +353,7 @@ public class LeaderboardScript : MonoBehaviour
         if (confirmRoutine != null) StopCoroutine(confirmRoutine);
         waitingForConfirm = false;
         if (clearButtonText != null) clearButtonText.text = clearText;
-        ClearAll();
+        ClearGame(currentGame);   // tikai atvērtās cilnes rezultāti
         Rebuild();
     }
 
@@ -302,7 +403,7 @@ public class LeaderboardScript : MonoBehaviour
         r.anchorMax = new Vector2(1f, 1f);
         r.pivot = new Vector2(0.5f, 1f);
         r.sizeDelta = new Vector2(0f, rowHeight);
-        r.anchoredPosition = new Vector2(0f, -index * (rowHeight + rowSpacing));
+        r.anchoredPosition = new Vector2(0f, -tabsOffset - index * (rowHeight + rowSpacing));
 
         Image img = go.GetComponent<Image>();
         img.sprite = sprite;
