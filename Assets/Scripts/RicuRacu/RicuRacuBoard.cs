@@ -1,5 +1,15 @@
 using UnityEngine;
 
+// Īpašie laukumi uz apļa
+public enum RicuRacuTileType
+{
+    Normal,
+    Rocket,          // paātrina: aizlec 3 laukumus uz priekšu
+    SugarWind,       // paātrina: met vēlreiz
+    Caramel,         // kavē: nākamais gājiens tiek izlaists
+    ChocolateSlide,  // kavē: noslīd 3 laukumus atpakaļ
+}
+
 // Riču raču laukuma dati: aplis (40 laukumi), 4 finiša laukumi katrai krāsai, mājas un centrs.
 // Laukumu uzbūvē Tools -> Riču raču -> 3. Uzbūvēt laukumu, kas aizpilda šos masīvus.
 //
@@ -20,6 +30,9 @@ public class RicuRacuBoard : MonoBehaviour
     public Transform[] homeColumns = new Transform[4 * HomeLength];
     [Tooltip("Vietas mājās: spēlētājs * 4 + figūra")]
     public Transform[] yardSlots = new Transform[4 * PiecesPerPlayer];
+    [Tooltip("Apļa laukumu veidi (40)")]
+    public RicuRacuTileType[] trackTypes = new RicuRacuTileType[TrackLength];
+
     [Tooltip("Kūka centrā (tikai dekorācija)")]
     public Transform center;
 
@@ -51,4 +64,12 @@ public class RicuRacuBoard : MonoBehaviour
     public Vector3 PathPoint(int player, int step) => PathCell(player, step).position;
 
     public Vector3 YardPoint(int player, int piece) => yardSlots[player * PiecesPerPlayer + piece].position;
+
+    // Laukuma veids, uz kura stāv figūra (finišā un mājās – parasts)
+    public RicuRacuTileType TypeAt(int player, int step)
+    {
+        int t = TrackIndex(player, step);
+        if (t < 0 || trackTypes == null || t >= trackTypes.Length) return RicuRacuTileType.Normal;
+        return trackTypes[t];
+    }
 }

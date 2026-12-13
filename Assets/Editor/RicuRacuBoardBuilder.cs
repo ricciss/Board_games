@@ -57,6 +57,10 @@ public static class RicuRacuBoardBuilder
         BuildCottonCandySea(root.transform);
         SetupCamera();
 
+        // Spēles loģikai jauno laukumu piesaista automātiski
+        RicuRacuGameManager gm = Object.FindFirstObjectByType<RicuRacuGameManager>();
+        if (gm != null) { Undo.RecordObject(gm, "Riču raču laukums"); gm.board = board; EditorUtility.SetDirty(gm); }
+
         EditorUtility.SetDirty(board);
         EditorSceneManager.MarkSceneDirty(root.scene);
         Debug.Log("Riču raču laukums uzbūvēts. Saglabā ar Ctrl+S.");
@@ -154,6 +158,75 @@ public static class RicuRacuBoardBuilder
             Transform cell = Dot(parent, "Track " + i.ToString("00"), Grid(cells[i].x, cells[i].y),
                                  startOf >= 0 ? colorMat[startOf] : biscuit, startOf >= 0 ? cream : choc);
             board.track[i] = cell;
+        }
+        BuildSpecialTiles(board, cells);
+    }
+
+    // Īpašie laukumi: katrā krusta ceturtdaļā viens paātrinošs un viens kavējošs.
+    // Nav uz starta laukumiem (0, 10, 20, 30).
+    static void BuildSpecialTiles(RicuRacuBoard board, List<Vector2Int> cells)
+    {
+        board.trackTypes = new RicuRacuTileType[RicuRacuBoard.TrackLength];
+        var specials = new Dictionary<int, RicuRacuTileType>
+        {
+            { 3, RicuRacuTileType.Rocket },     { 7, RicuRacuTileType.ChocolateSlide },
+            { 13, RicuRacuTileType.SugarWind }, { 17, RicuRacuTileType.Caramel },
+            { 23, RicuRacuTileType.Rocket },    { 27, RicuRacuTileType.ChocolateSlide },
+            { 33, RicuRacuTileType.SugarWind }, { 37, RicuRacuTileType.Caramel },
+        };
+
+        Material rocket = Mat("Rocket Orange", new Color(1f, 0.55f, 0.15f), 0.6f);
+        Material wind = Mat("Sugar Wind", new Color(0.55f, 0.85f, 1f), 0.6f);
+        Material caramel = Mat("Caramel", new Color(0.85f, 0.55f, 0.2f), 0.95f);
+        Material darkChoc = Mat("Dark Chocolate", new Color(0.25f, 0.13f, 0.07f), 0.7f);
+
+        foreach (var kv in specials)
+        {
+            int i = kv.Key;
+            board.trackTypes[i] = kv.Value;
+            Transform cell = board.track[i];
+            Vector3 top = cell.position;
+            Vector2Int nextCell = cells[(i + 1) % cells.Count];
+            Vector3 forward = Grid(nextCell.x, nextCell.y) - top;
+            forward.y = 0f;
+            MeshRenderer face = cell.Find("Face").GetComponent<MeshRenderer>();
+
+            switch (kv.Value)
+            {
+                case RicuRacuTileType.Rocket:          // divas bultas uz priekšu
+                    face.sharedMaterial = rocket;
+                    Chevron(cell, top, forward, 0.12f, cream);
+                    Chevron(cell, top, forward, -0.12f, cream);
+                    break;
+                case RicuRacuTileType.ChocolateSlide:  // divas bultas atpakaļ
+                    face.sharedMaterial = darkChoc;
+                    Chevron(cell, top, -forward, 0.12f, cream);
+                    Chevron(cell, top, -forward, -0.12f, cream);
+                    break;
+                case RicuRacuTileType.SugarWind:       // mazs cukura kauliņš
+                    face.sharedMaterial = wind;
+                    GameObject cube = Prim(PrimitiveType.Cube, "SugarCube", cell, top + Vector3.up * 0.15f, Vector3.one * 0.26f, cream);
+                    cube.transform.rotation = Quaternion.Euler(0f, 30f, 0f);
+                    break;
+                case RicuRacuTileType.Caramel:         // lipīga karameļu peļķe
+                    face.sharedMaterial = caramel;
+                    Prim(PrimitiveType.Sphere, "Puddle", cell, top + Vector3.up * 0.04f, new Vector3(0.62f, 0.06f, 0.5f), caramel);
+                    break;
+            }
+        }
+    }
+
+    // Bulta ">" no diviem plāniem kubiņiem, vērsta virzienā dir
+    static void Chevron(Transform parent, Vector3 top, Vector3 dir, float offset, Material m)
+    {
+        Transform c = Empty("Arrow", parent);
+        c.position = top + Vector3.up * 0.05f;
+        c.rotation = Quaternion.LookRotation(dir.normalized);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            GameObject arm = Prim(PrimitiveType.Cube, "Arm", c, c.position, new Vector3(0.07f, 0.04f, 0.3f), m);
+            arm.transform.localPosition = new Vector3(0.1f * side, 0f, 0.05f + offset);
+            arm.transform.localRotation = Quaternion.Euler(0f, -45f * side, 0f);
         }
     }
 
