@@ -57,6 +57,8 @@ public class RicuRacuGameManager : MonoBehaviour
         public List<RicuRacuPiece> pieces = new List<RicuRacuPiece>();
         public int captures;     // cik pretiniekus izsita
         public int timesCaptured; // cik reizes izsita viņu
+        public int badTiles;      // cik reizes uzkāpa uz kavējoša laukuma
+        public bool skipNextTurn; // iesprūda karamelē
         public TMP_Text listText;
         public int Finished => pieces.FindAll(x => x.InFinish).Count;
     }
@@ -272,6 +274,17 @@ public class RicuRacuGameManager : MonoBehaviour
             Player p = players[turn % players.Count];
             UpdatePlayerList(p);
 
+            // Karamele: šis gājiens tiek izlaists
+            if (p.skipNextTurn)
+            {
+                p.skipNextTurn = false;
+                SetTurnText(p, "is stuck in caramel!");
+                ShowMessage(p.name + " skips a turn!", 1.2f);
+                yield return new WaitForSeconds(1.6f);
+                turn++;
+                continue;
+            }
+
             bool again = true;
             while (again && !gameOver)
             {
@@ -307,12 +320,14 @@ public class RicuRacuGameManager : MonoBehaviour
                     }
 
                     yield return DoMove(p, move);
+                    bool bonus = false;
+                    yield return ApplyTile(p, move.piece, b => bonus = b);
                     UpdatePlayerList(p);
 
                     if (p.Finished == RicuRacuBoard.PiecesPerPlayer) { yield return Win(p); yield break; }
-                    if (roll == 6)
+                    if (roll == 6 || bonus)
                     {
-                        ShowMessage("Six! Roll again!", 1.0f);
+                        if (roll == 6) ShowMessage("Six! Roll again!", 1.0f);
                         yield return new WaitForSeconds(0.8f);
                         again = true;
                     }
@@ -478,6 +493,13 @@ public class RicuRacuGameManager : MonoBehaviour
             if (m.piece.InYard) score += 60f;               // iziet no mājām
             if (m.target > RicuRacuBoard.LastTrackStep && !m.piece.InFinish) score += 50f; // ieiet finišā
             if (m.piece.OnTrack && Danger(m.piece)) score += 25f;     // aizbēgt no briesmām
+            switch (board.TypeAt(m.piece.seat, m.target))           // īpašie laukumi
+            {
+                case RicuRacuTileType.Rocket:
+                case RicuRacuTileType.SugarWind: score += 15f; break;
+                case RicuRacuTileType.Caramel:
+                case RicuRacuTileType.ChocolateSlide: score -= 20f; break;
+            }
             score += UnityEngine.Random.Range(0f, 5f);       // mazliet nejaušības
             if (score > bestScore) { bestScore = score; best = m; }
         }
@@ -540,6 +562,101 @@ public class RicuRacuGameManager : MonoBehaviour
             yield return new WaitForSeconds(0.6f);
         }
         else pc.body.PlayIdle();
+    }
+
+    // ---------- Īpašie laukumi ----------
+    // Efekts darbojas vienreiz (ja raķete aizved uz citu īpašo laukumu, tas neskaitās)
+    IEnumerator ApplyTile(Player p, RicuRacuPiece pc, Action<bool> extraRoll)
+    {
+        extraRoll(false);
+        if (!pc.OnTrack) yield break;
+
+        switch (board.TypeAt(pc.seat, pc.step))
+        {
+            case RicuRacuTileType.Rocket:
+            {
+                int target = pc.step + 3;
+                if (!CanLand(p, pc, target))
+                {
+                    ShowMessage("The rocket is blocked!", 1.0f);
+                    yield return new WaitForSeconds(0.8f);
+                    break;
+                }
+                ShowMessage("Candy rocket! +3", 1.2f);
+                PlaySound(s => s.OnDice());
+                pc.body.PlayHappy();
+                yield return new WaitForSeconds(0.4f);
+
+                RicuRacuPiece victim = target <= RicuRacuBoard.LastTrackStep
+                    ? PieceOnTrack(RicuRacuBoard.TrackIndex(p.seat, target)) : null;
+                pc.step = target;
+                yield return pc.JumpTo(StandPoint(pc, target), 2.2f, 0.8f);   // liels lēciens
+                if (victim != null && victim.seat != pc.seat) yield return Capture(p, victim);
+                if (pc.InFinish) pc.body.PlayHappy(); else pc.body.PlayIdle();
+                break;
+            }
+
+            case RicuRacuTileType.SugarWind:
+                pc.body.PlayHappy();
+                ShowMessage("Sugar wind! Roll again!", 1.2f);
+                yield return new WaitForSeconds(1.0f);
+                extraRoll(true);
+                break;
+
+            case RicuRacuTileType.Caramel:
+                p.badTiles++;
+                p.skipNextTurn = true;
+                pc.body.PlayHurt();
+                ShowMessage("Sticky caramel! Skip next turn", 1.4f);
+                yield return new WaitForSeconds(1.2f);
+                break;
+
+            case RicuRacuTileType.ChocolateSlide:
+            {
+                p.badTiles++;
+                int target = Mathf.Max(0, pc.step - 3);
+                while (target < pc.step && OwnPieceAt(p, pc, target)) target++;   // uz savas figūras neapstājas
+                if (target == pc.step) break;
+
+                pc.body.PlayHurt();
+                ShowMessage("Chocolate slide! Back 3", 1.3f);
+                yield return new WaitForSeconds(0.6f);
+
+                RicuRacuPiece victim = PieceOnTrack(RicuRacuBoard.TrackIndex(p.seat, target));
+                // Kustība atpakaļ pa laukumiem
+                float oldTime = pc.body.runStepTime;
+                pc.body.runStepTime = 0.2f;
+                pc.body.PlayRun();
+                while (pc.step > target)
+                {
+                    pc.step--;
+                    yield return pc.body.HopTo(StandPoint(pc, pc.step), true);
+                }
+                pc.body.runStepTime = oldTime;
+                if (victim != null && victim.seat != pc.seat) yield return Capture(p, victim);
+                pc.body.PlayIdle();
+                break;
+            }
+        }
+    }
+
+    bool CanLand(Player p, RicuRacuPiece pc, int target)
+    {
+        if (target > RicuRacuBoard.FinishStep) return false;
+        if (target <= RicuRacuBoard.LastTrackStep)
+        {
+            RicuRacuPiece there = PieceOnTrack(RicuRacuBoard.TrackIndex(p.seat, target));
+            return there == null || there.seat != p.seat;
+        }
+        foreach (RicuRacuPiece o in p.pieces)
+            if (o != pc && o.InFinish && o.step > pc.step && o.step <= target) return false;
+        return true;
+    }
+
+    bool OwnPieceAt(Player p, RicuRacuPiece pc, int step)
+    {
+        RicuRacuPiece there = PieceOnTrack(RicuRacuBoard.TrackIndex(p.seat, step));
+        return there != null && there != pc && there.seat == p.seat;
     }
 
     // Izsistā figūra: sāpes, tad skrien atpakaļ pa ceļu un ielec mājās
