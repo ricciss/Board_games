@@ -688,15 +688,254 @@ public class RicuRacuGameManager : MonoBehaviour
         if (owner != null) UpdatePlayerList(null);
     }
 
-    // ---------- Uzvara (uzvaras ekrāns būs nākamajā solī) ----------
+    // ---------- Uzvara ----------
     IEnumerator Win(Player winner)
     {
         gameOver = true;
         dice.clickEnabled = false;
+        choosing = null;
+        if (targetMarker != null) targetMarker.SetActive(false);
         foreach (RicuRacuPiece pc in winner.pieces) pc.body.PlayVictory();
+
+        // Leaderboard: uzvarētājs (arī bots). Punkti: laiks, sliktie laukumi + bonuss par izsistajiem
+        float seconds = Time.time - gameStartTime;
+        int score = Mathf.Max(0, LeaderboardScript.CalculateScore(seconds, winner.badTiles) + winner.captures * 25);
+        LeaderboardScript.AddGame(new GameRecord
+        {
+            game = GameRecord.GameDontGetAngry,
+            name = winner.name,
+            characterIndex = winner.characterIndex,
+            score = score,
+            seconds = seconds,
+            badTiles = winner.badTiles,
+            won = true,
+            players = players.Count
+        });
+
         SetTurnText(winner, "wins the game!");
-        ShowMessage(winner.name + " wins!", 3f);
-        yield break;
+        ShowMessage(winner.name + " wins!", 1.5f);
+        yield return new WaitForSeconds(1.8f);
+        ShowWinScreen(winner, score + " points   " + LeaderboardScript.FormatTime(seconds));
+    }
+
+    // Testam: Play režīmā Inspector logā labais klikšķis -> "Test: uzvaras ekrāns" (neko neieraksta)
+    [ContextMenu("Test: uzvaras ekrāns")]
+    void TestWinScreen()
+    {
+        if (!Application.isPlaying || players.Count == 0) return;
+        StopAllCoroutines();
+        gameOver = true;
+        choosing = null;
+        ShowWinScreen(players[0], "123 points");
+    }
+
+    // ---------- Uzvaras ekrāns ----------
+    GameObject winPanel, playerListPanel;
+    TMP_Text winText, winScoreText;
+    Image winAvatar;
+    RectTransform winRays, winAvatarRect;
+    SpriteRenderer winnerSprite;
+    float winShownAt;
+
+    void ShowWinScreen(Player winner, string scoreLine)
+    {
+        if (winPanel == null) return;
+        Time.timeScale = 1f;   // ja bija ieslēgts ātrais tests
+
+        // Pārējais spēles UI prom
+        if (turnText != null) turnText.transform.parent.gameObject.SetActive(false);
+        if (hintText != null) hintText.gameObject.SetActive(false);
+        if (messageText != null) messageText.gameObject.SetActive(false);
+        if (playerListPanel != null) playerListPanel.SetActive(false);
+        if (canvas != null)
+        {
+            Transform number = canvas.transform.Find("NumberBackground");
+            if (number != null) number.gameObject.SetActive(false);
+        }
+
+        RicuRacuPiece hero = winner.pieces[0];
+        hero.body.PlayVictory();
+        winnerSprite = hero.GetComponent<SpriteRenderer>();
+        if (winText != null) { winText.text = winner.name + " wins!"; winText.color = Color.Lerp(winner.color, Color.white, 0.3f); }
+        if (winScoreText != null) winScoreText.text = scoreLine;
+
+        winShownAt = Time.unscaledTime;
+        winPanel.SetActive(true);
+        StartCoroutine(Confetti());
+    }
+
+    void LateUpdate()
+    {
+        if (winPanel == null || !winPanel.activeSelf) return;
+        float t = Time.unscaledTime - winShownAt;
+        if (winRays != null) winRays.localRotation = Quaternion.Euler(0f, 0f, -t * 25f);
+        if (winAvatarRect != null)
+        {
+            float s = Mathf.LerpUnclamped(0.2f, 1f, EaseOutBack(Mathf.Clamp01(t / 0.45f)));
+            float flip = (winnerSprite != null && winnerSprite.flipX) ? -1f : 1f;
+            winAvatarRect.localScale = new Vector3(s * flip, s, 1f);
+            winAvatarRect.anchoredPosition = new Vector2(0f, 60f + Mathf.Abs(Mathf.Sin(t * 4f)) * 30f);
+        }
+        if (winAvatar != null && winnerSprite != null) winAvatar.sprite = winnerSprite.sprite;
+    }
+
+    // Konfekšu krāsas konfeti
+    IEnumerator Confetti()
+    {
+        RectTransform area = (RectTransform)winPanel.transform;
+        Color[] colors = { board.playerColors[0], board.playerColors[1], board.playerColors[2], board.playerColors[3], Color.white };
+        List<RectTransform> bits = new List<RectTransform>();
+        List<Vector3> vel = new List<Vector3>();
+        for (int i = 0; i < 90; i++)
+        {
+            RectTransform r = NewRect("Confetti", area);
+            r.SetSiblingIndex(1);
+            r.anchorMin = r.anchorMax = new Vector2(0.5f, 1f);
+            r.sizeDelta = new Vector2(UnityEngine.Random.Range(12f, 20f), UnityEngine.Random.Range(20f, 32f));
+            r.anchoredPosition = new Vector2(UnityEngine.Random.Range(-1000f, 1000f), UnityEngine.Random.Range(0f, 900f));
+            Image img = r.gameObject.AddComponent<Image>();
+            img.color = colors[UnityEngine.Random.Range(0, colors.Length)];
+            img.raycastTarget = false;
+            bits.Add(r);
+            vel.Add(new Vector3(UnityEngine.Random.Range(-60f, 60f), UnityEngine.Random.Range(-260f, -140f), UnityEngine.Random.Range(-360f, 360f)));
+        }
+        float h = area.rect.height;
+        while (winPanel.activeSelf)
+        {
+            float dt = Time.unscaledDeltaTime;
+            for (int i = 0; i < bits.Count; i++)
+            {
+                Vector2 p = bits[i].anchoredPosition;
+                p.x += (vel[i].x + Mathf.Sin(Time.unscaledTime * 2f + i) * 40f) * dt;
+                p.y += vel[i].y * dt;
+                if (p.y < -h - 40f) p = new Vector2(UnityEngine.Random.Range(-1000f, 1000f), 40f);
+                bits[i].anchoredPosition = p;
+                bits[i].localRotation = Quaternion.Euler(0f, 0f, bits[i].localEulerAngles.z + vel[i].z * dt);
+            }
+            yield return null;
+        }
+    }
+
+    public void PlayAgain()
+    {
+        Time.timeScale = 1f;
+        UnityEngine.SceneManagement.SceneManager.LoadScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
+    }
+
+    public void GoToMainMenu()
+    {
+        Time.timeScale = 1f;
+        if (sceneChanger != null) sceneChanger.ToMainMenu();
+        else UnityEngine.SceneManagement.SceneManager.LoadScene(0);
+    }
+
+    void BuildWinPanel(RectTransform root)
+    {
+        RectTransform dim = NewRect("WinPanel", root);
+        Stretch(dim);
+        Image dimImg = dim.gameObject.AddComponent<Image>();
+        dimImg.color = new Color(0.25f, 0.05f, 0.2f, 0.6f);   // rozīgi tumšs fons
+        winPanel = dim.gameObject;
+
+        winRays = NewRect("Rays", dim);
+        winRays.anchorMin = winRays.anchorMax = new Vector2(0.5f, 0.5f);
+        winRays.sizeDelta = new Vector2(1100f, 1100f);
+        winRays.anchoredPosition = new Vector2(0f, 60f);
+        Image rays = winRays.gameObject.AddComponent<Image>();
+        rays.sprite = CreateRaysSprite();
+        rays.color = new Color(1f, 0.75f, 0.9f, 0.55f);
+        rays.raycastTarget = false;
+
+        RectTransform ribbon = NewRect("Ribbon", dim);
+        ribbon.anchorMin = ribbon.anchorMax = new Vector2(0.5f, 1f);
+        ribbon.pivot = new Vector2(0.5f, 1f);
+        ribbon.sizeDelta = new Vector2(900f, 260f);
+        ribbon.anchoredPosition = new Vector2(0f, -10f);
+        Image rImg = ribbon.gameObject.AddComponent<Image>();
+        rImg.sprite = ribbonSprite;
+        rImg.preserveAspect = true;
+        rImg.raycastTarget = false;
+        TMP_Text title = NewText("Title", ribbon, 80f, Color.white);
+        title.text = "WINNER!";
+        title.rectTransform.anchorMin = new Vector2(0.15f, 0.42f);
+        title.rectTransform.anchorMax = new Vector2(0.85f, 0.92f);
+        title.rectTransform.offsetMin = title.rectTransform.offsetMax = Vector2.zero;
+
+        winAvatarRect = NewRect("Avatar", dim);
+        winAvatarRect.anchorMin = winAvatarRect.anchorMax = new Vector2(0.5f, 0.5f);
+        winAvatarRect.sizeDelta = new Vector2(520f, 520f);
+        winAvatar = winAvatarRect.gameObject.AddComponent<Image>();
+        winAvatar.preserveAspect = true;
+        winAvatar.raycastTarget = false;
+
+        winText = NewText("WinText", dim, 96f, new Color(1f, 0.9f, 0.35f));
+        RectTransform wr = winText.rectTransform;
+        wr.anchorMin = wr.anchorMax = new Vector2(0.5f, 0.5f);
+        wr.sizeDelta = new Vector2(1400f, 130f);
+        wr.anchoredPosition = new Vector2(0f, -250f);
+
+        winScoreText = NewText("ScoreText", dim, 44f, Color.white);
+        RectTransform sr = winScoreText.rectTransform;
+        sr.anchorMin = sr.anchorMax = new Vector2(0.5f, 0.5f);
+        sr.sizeDelta = new Vector2(1200f, 110f);
+        sr.anchoredPosition = new Vector2(0f, -345f);
+
+        NewButton("PlayAgainButton", dim, "PLAY AGAIN", new Vector2(-260f, -460f), PlayAgain);
+        NewButton("MainMenuButton", dim, "MAIN MENU", new Vector2(260f, -460f), GoToMainMenu);
+
+        winPanel.SetActive(false);
+    }
+
+    static Sprite CreateRaysSprite()
+    {
+        const int size = 256;
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float dx = x - size / 2f + 0.5f, dy = y - size / 2f + 0.5f;
+                float r = Mathf.Sqrt(dx * dx + dy * dy) / (size / 2f);
+                float ang = Mathf.Atan2(dy, dx) / (Mathf.PI * 2f) + 0.5f;
+                bool ray = ((int)(ang * 24f) % 2) == 0;
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, ray ? Mathf.Clamp01(1f - r) : 0f));
+            }
+        tex.Apply();
+        return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+    }
+
+    // Poga ar skaņām un kursoru kā pārējām pogām
+    void NewButton(string name, RectTransform parent, string label, Vector2 pos, UnityEngine.Events.UnityAction onClick)
+    {
+        RectTransform r = NewRect(name, parent);
+        r.anchorMin = r.anchorMax = new Vector2(0.5f, 0.5f);
+        r.sizeDelta = new Vector2(400f, 125f);
+        r.anchoredPosition = pos;
+        Image img = r.gameObject.AddComponent<Image>();
+        img.sprite = buttonSprite;
+        if (buttonSprite == null) img.color = new Color(0.45f, 0.8f, 0.2f);
+        Button b = r.gameObject.AddComponent<Button>();
+        b.targetGraphic = img;
+        b.onClick.AddListener(onClick);
+
+        TMP_Text t = NewText("Text", r, 46f, Color.white);
+        t.text = label;
+        t.rectTransform.anchorMin = Vector2.zero;
+        t.rectTransform.anchorMax = Vector2.one;
+        t.rectTransform.offsetMin = new Vector2(20f, 14f);
+        t.rectTransform.offsetMax = new Vector2(-20f, -10f);
+
+        EventTrigger et = r.gameObject.AddComponent<EventTrigger>();
+        AddTrigger(et, EventTriggerType.PointerEnter, () => { if (cursor) cursor.OnButtonCursor(); if (sounds) sounds.Hover(); });
+        AddTrigger(et, EventTriggerType.PointerExit, () => { if (cursor) cursor.DefaultCursor(); });
+        AddTrigger(et, EventTriggerType.PointerDown, () => { if (cursor) cursor.ClickedButtonCursor(); if (sounds) sounds.Click(); });
+        AddTrigger(et, EventTriggerType.PointerUp, () => { if (cursor) cursor.OnButtonCursor(); });
+    }
+
+    static void AddTrigger(EventTrigger et, EventTriggerType type, Action action)
+    {
+        EventTrigger.Entry e = new EventTrigger.Entry { eventID = type };
+        e.callback.AddListener(_ => action());
+        et.triggers.Add(e);
     }
 
     // =====================================================================
@@ -764,6 +1003,7 @@ public class RicuRacuGameManager : MonoBehaviour
         messageText.gameObject.SetActive(false);
 
         BuildPlayerList(root);
+        BuildWinPanel(root);
     }
 
     // Spēlētāju saraksts kreisajā pusē: krāsa, vārds, cik figūras finišā
@@ -775,6 +1015,7 @@ public class RicuRacuGameManager : MonoBehaviour
         panel.pivot = new Vector2(0f, 1f);
         panel.anchoredPosition = new Vector2(15f, -15f);
         panel.sizeDelta = new Vector2(360f, 40f + players.Count * 62f);
+        playerListPanel = panel.gameObject;
         Image bg = panel.gameObject.AddComponent<Image>();
         bg.sprite = panelSprite;
         bg.type = panelSprite != null && panelSprite.border != Vector4.zero ? Image.Type.Sliced : Image.Type.Simple;

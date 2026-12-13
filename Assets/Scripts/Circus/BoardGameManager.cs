@@ -335,6 +335,7 @@ public class BoardGameManager : MonoBehaviour
         int score = LeaderboardScript.CalculateScore(seconds, winner.badTiles);
         LeaderboardScript.AddGame(new GameRecord
         {
+            game = GameRecord.GameCircus,
             name = winner.playerName,
             characterIndex = winner.characterIndex,
             score = score,

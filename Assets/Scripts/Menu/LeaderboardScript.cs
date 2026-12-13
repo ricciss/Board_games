@@ -21,6 +21,10 @@ using UnityEngine.UI;
 [Serializable]
 public class GameRecord
 {
+    public const string GameCircus = "Circus";
+    public const string GameDontGetAngry = "DontGetAngry";
+
+    public string game;        // kura spēle (vecajiem ierakstiem tukšs = Circus)
     public string name;
     public int characterIndex;
     public int score;
