@@ -163,6 +163,10 @@ public class PauseMenuScript : MonoBehaviour
             foreach (EventSystem es in root.GetComponentsInChildren<EventSystem>(true)) es.gameObject.SetActive(false);
             foreach (AudioListener l in root.GetComponentsInChildren<AudioListener>(true)) l.enabled = false;
             foreach (Camera c in root.GetComponentsInChildren<Camera>(true)) c.enabled = false;
+            // Arī gaismas un efekti (Volume) – citādi tie papildus apgaismo spēles laukumu
+            foreach (Light l in root.GetComponentsInChildren<Light>(true)) l.enabled = false;
+            foreach (Behaviour b in root.GetComponentsInChildren<Behaviour>(true))
+                if (b.GetType().Name == "Volume") b.enabled = false;
 
             // Atvērtā aina zīmējas virs spēles
             foreach (Canvas cv in root.GetComponentsInChildren<Canvas>(true))

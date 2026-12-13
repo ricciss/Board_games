@@ -375,6 +375,7 @@ public class RicuRacuGameManager : MonoBehaviour
                 if (dice.transform.position.y < -5f) break;
                 yield return null;
             }
+            PlaySound(s => s.StopDice());   // kauliņš apstājies – skaņa beidzas
             if (stable > 0.3f) { result(value); yield break; }
 
             ShowMessage("Let's roll again!", 1.0f);
@@ -583,7 +584,7 @@ public class RicuRacuGameManager : MonoBehaviour
                     break;
                 }
                 ShowMessage("Candy rocket! +3", 1.2f);
-                PlaySound(s => s.OnDice());
+                PlaySound(s => s.Click());
                 pc.body.PlayHappy();
                 yield return new WaitForSeconds(0.4f);
 
@@ -667,7 +668,7 @@ public class RicuRacuGameManager : MonoBehaviour
         if (owner != null) owner.timesCaptured++;
 
         ShowMessage("Caught you, " + (owner != null ? owner.name : "") + "!", 1.2f);
-        PlaySound(s => s.OnDice());
+        PlaySound(s => s.Click());
 
         // Neliels atsitiens, lai neparklājas ar uzbrucēju
         victim.body.PlayHurt();

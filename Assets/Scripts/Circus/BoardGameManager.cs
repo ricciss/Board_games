@@ -183,7 +183,7 @@ public class BoardGameManager : MonoBehaviour
                 {
                     case TileType.Boost:
                         ShowMessage("Speed boost! +" + tile.amount, 1.4f);
-                        PlaySound(s => s.OnDice());
+                        PlaySound(s => s.Click());
                         yield return new WaitForSeconds(0.8f);
                         yield return MovePlayer(p, tile.amount, true);
                         break;
@@ -261,6 +261,7 @@ public class BoardGameManager : MonoBehaviour
                 yield return null;
             }
 
+            PlaySound(s => s.StopDice());   // kauliņš apstājies – skaņa beidzas
             if (stableFor > 0.3f)
             {
                 result(value);
