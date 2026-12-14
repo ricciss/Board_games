@@ -96,7 +96,7 @@ public class BoardGameManager : MonoBehaviour
         dice.clickEnabled = false;
 
         BuildUI();
-        RemoveResetDiceButton();
+        SetupRerollButton();
 
         foreach (PlayerPiece p in players)
         {
@@ -111,15 +111,25 @@ public class BoardGameManager : MonoBehaviour
         yield return GameLoop();
     }
 
-    // Kauliņa bilde pie skaitļa paliek, bet tā vairs nav poga
-    void RemoveResetDiceButton()
+    // Kauliņa ikona pie skaitļa = pārmešanas poga (savā gājienā var pārmest kauliņu)
+    void SetupRerollButton()
     {
         if (canvas == null) return;
         Transform reset = canvas.transform.Find("NumberBackground/ResetDice");
         if (reset == null) return;
-        foreach (EventTrigger et in reset.GetComponents<EventTrigger>()) Destroy(et);
-        foreach (Button b in reset.GetComponents<Button>()) Destroy(b);
-        foreach (Graphic g in reset.GetComponentsInChildren<Graphic>()) g.raycastTarget = false;
+        Button b = reset.GetComponent<Button>();
+        if (b == null) b = reset.gameObject.AddComponent<Button>();
+        b.onClick = new Button.ButtonClickedEvent();   // vecā darbība prom, skaņas (EventTrigger) paliek
+        b.onClick.AddListener(RequestReroll);
+    }
+
+    [Tooltip("Cik sekundes pēc metiena var pārmest ar kauliņa ikonu")]
+    public float rerollWindow = 1.5f;
+    bool canReroll, rerollRequested;
+
+    public void RequestReroll()
+    {
+        if (canReroll && !PauseMenuScript.IsPaused) rerollRequested = true;
     }
 
     void CollectTiles()
@@ -224,16 +234,27 @@ public class BoardGameManager : MonoBehaviour
     // ---------- Kauliņš ----------
     IEnumerator RollDice(PlayerPiece p, Action<int> result)
     {
+        bool human = p.isHuman;
+        canReroll = true;   // pārmest ar ikonu var arī bota metienu
+        rerollRequested = false;
+        bool rethrow = false;
         while (true)
         {
             dice.ResetDice();
             int startCount = dice.rollCount;
-
-            if (p.isHuman)
+            if (rethrow)
+            {
+                dice.ComputerRoll();   // pārmešana ar ikonu – met uzreiz
+            }
+            else if (human)
             {
                 SetTurnText(p, "Click the dice to roll!");
                 dice.clickEnabled = true;
-                while (dice.rollCount == startCount) yield return null;
+                while (dice.rollCount == startCount)
+                {
+                    if (rerollRequested) { rerollRequested = false; dice.ComputerRoll(); }
+                    yield return null;
+                }
                 dice.clickEnabled = false;
             }
             else
@@ -242,6 +263,7 @@ public class BoardGameManager : MonoBehaviour
                 yield return new WaitForSeconds(computerThinkTime);
                 dice.ComputerRoll();
             }
+            rethrow = false;
             PlaySound(s => s.OnDice());
 
             // Gaidām, kamēr kauliņš apstājas un parāda skaitli
@@ -249,6 +271,7 @@ public class BoardGameManager : MonoBehaviour
             int value = 0;
             while (waited < diceTimeout)
             {
+                if (rerollRequested) { rerollRequested = false; rethrow = true; break; }
                 waited += Time.deltaTime;
                 if (dice.isLanded && int.TryParse(dice.diceFaceNumb, out value) && value >= 1 && value <= 6)
                 {
@@ -256,14 +279,23 @@ public class BoardGameManager : MonoBehaviour
                     if (stableFor > 0.3f) break;
                 }
                 else stableFor = 0f;
-
                 if (dice.transform.position.y < -5f) break;   // nokrita no galda
                 yield return null;
             }
-
             PlaySound(s => s.StopDice());   // kauliņš apstājies – skaņa beidzas
+            if (rethrow) continue;
+
             if (stableFor > 0.3f)
             {
+                // Īss brīdis, kad var pārmest ar kauliņa ikonu (arī bota metienu)
+                {
+                    SetTurnText(p, human ? "Rolled " + value + "! Click the dice icon to reroll"
+                                         : "rolled " + value);
+                    float w = 0f;
+                    while (w < rerollWindow && !rerollRequested) { w += Time.deltaTime; yield return null; }
+                    if (rerollRequested) { rerollRequested = false; rethrow = true; continue; }
+                }
+                canReroll = false;
                 result(value);
                 yield break;
             }

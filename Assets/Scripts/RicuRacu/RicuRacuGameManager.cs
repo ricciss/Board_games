@@ -102,7 +102,7 @@ public class RicuRacuGameManager : MonoBehaviour
 
         CreatePlayers();
         BuildUI();
-        RemoveResetDiceButton();
+        SetupRerollButton();
         CreateTargetMarker();
 
         yield return null;
@@ -342,15 +342,27 @@ public class RicuRacuGameManager : MonoBehaviour
     // ---------- Kauliņš ----------
     IEnumerator RollDice(Player p, string extra, Action<int> result)
     {
+        bool human = HumanPlays(p);
+        canReroll = true;   // pārmest ar ikonu var arī bota metienu
+        rerollRequested = false;
+        bool rethrow = false;
         while (true)
         {
             dice.ResetDice();
             int startCount = dice.rollCount;
-            if (HumanPlays(p))
+            if (rethrow)
+            {
+                dice.ComputerRoll();   // pārmešana ar ikonu – met uzreiz
+            }
+            else if (human)
             {
                 SetTurnText(p, "Click the dice to roll!" + extra);
                 dice.clickEnabled = true;
-                while (dice.rollCount == startCount) yield return null;
+                while (dice.rollCount == startCount)
+                {
+                    if (rerollRequested) { rerollRequested = false; dice.ComputerRoll(); }
+                    yield return null;
+                }
                 dice.clickEnabled = false;
             }
             else
@@ -359,12 +371,15 @@ public class RicuRacuGameManager : MonoBehaviour
                 yield return new WaitForSeconds(computerThinkTime);
                 dice.ComputerRoll();
             }
+            rethrow = false;
             PlaySound(s => s.OnDice());
 
+            // Gaidām, kamēr kauliņš apstājas un parāda skaitli
             float waited = 0f, stable = 0f;
             int value = 0;
             while (waited < diceTimeout)
             {
+                if (rerollRequested) { rerollRequested = false; rethrow = true; break; }
                 waited += Time.deltaTime;
                 if (dice.isLanded && int.TryParse(dice.diceFaceNumb, out value) && value >= 1 && value <= 6)
                 {
@@ -372,12 +387,28 @@ public class RicuRacuGameManager : MonoBehaviour
                     if (stable > 0.3f) break;
                 }
                 else stable = 0f;
-                if (dice.transform.position.y < -5f) break;
+                if (dice.transform.position.y < -5f) break;   // nokrita no galda
                 yield return null;
             }
             PlaySound(s => s.StopDice());   // kauliņš apstājies – skaņa beidzas
-            if (stable > 0.3f) { result(value); yield break; }
+            if (rethrow) continue;
 
+            if (stable > 0.3f)
+            {
+                // Īss brīdis, kad var pārmest ar kauliņa ikonu (arī bota metienu)
+                {
+                    SetTurnText(p, human ? "Rolled " + value + "! Click the dice icon to reroll"
+                                         : "rolled " + value);
+                    float w = 0f;
+                    while (w < rerollWindow && !rerollRequested) { w += Time.deltaTime; yield return null; }
+                    if (rerollRequested) { rerollRequested = false; rethrow = true; continue; }
+                }
+                canReroll = false;
+                result(value);
+                yield break;
+            }
+
+            // Iestrēga uz šķautnes vai nokrita – metam vēlreiz
             ShowMessage("Let's roll again!", 1.0f);
             yield return new WaitForSeconds(0.8f);
         }
@@ -942,14 +973,25 @@ public class RicuRacuGameManager : MonoBehaviour
     // =====================================================================
     //  UI
     // =====================================================================
-    void RemoveResetDiceButton()
+    // Kauliņa ikona pie skaitļa = pārmešanas poga (savā gājienā var pārmest kauliņu)
+    void SetupRerollButton()
     {
         if (canvas == null) return;
         Transform reset = canvas.transform.Find("NumberBackground/ResetDice");
         if (reset == null) return;
-        foreach (EventTrigger et in reset.GetComponents<EventTrigger>()) Destroy(et);
-        foreach (Button b in reset.GetComponents<Button>()) Destroy(b);
-        foreach (Graphic g in reset.GetComponentsInChildren<Graphic>()) g.raycastTarget = false;
+        Button b = reset.GetComponent<Button>();
+        if (b == null) b = reset.gameObject.AddComponent<Button>();
+        b.onClick = new Button.ButtonClickedEvent();   // vecā darbība prom, skaņas (EventTrigger) paliek
+        b.onClick.AddListener(RequestReroll);
+    }
+
+    [Tooltip("Cik sekundes pēc metiena var pārmest ar kauliņa ikonu")]
+    public float rerollWindow = 1.5f;
+    bool canReroll, rerollRequested;
+
+    public void RequestReroll()
+    {
+        if (canReroll && !PauseMenuScript.IsPaused) rerollRequested = true;
     }
 
     void CreateTargetMarker()
